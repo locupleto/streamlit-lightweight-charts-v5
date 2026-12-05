@@ -151,6 +151,7 @@ interface ChartConfig {
       startTimeRange?: number
     }
     priceScaleBorderColor?: string
+    priceScaleTextColor?: string
     timeScaleBorderColor?: string
   }
   series: SeriesConfig[] // Array of series (including overlays) to display in this pane
@@ -184,17 +185,67 @@ function calculateMaxValue(data: { value?: number }[]): number {
   return Math.max(...values)
 }
 
+/** Pane height used when neither the pane nor the `height` arg gives one */
+const DEFAULT_PANE_HEIGHT = 400
+
+function isNonNegativeNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+}
+
+/**
+ * Normalize the `charts` argument so that rendering cannot throw or size
+ * anything as NaN.
+ *
+ * The args arrive as untyped JSON from Python (which validates the common
+ * mistakes with readable errors), so this guards the frontend's own
+ * invariants: anything that is not an array becomes no panes, a pane without
+ * a `series` array gets none, and a pane without a finite, non-negative
+ * `height` falls back to the `height` arg. Container height and stretch
+ * factors can then rely on finite numbers.
+ */
+function normalizeCharts(
+  charts: unknown,
+  fallbackHeight: unknown
+): ChartConfig[] {
+  if (!Array.isArray(charts)) return []
+  const height =
+    isNonNegativeNumber(fallbackHeight) && fallbackHeight > 0
+      ? fallbackHeight
+      : DEFAULT_PANE_HEIGHT
+  return charts
+    .filter(
+      (pane): pane is ChartConfig => pane != null && typeof pane === "object"
+    )
+    .map((pane) => ({
+      ...pane,
+      series: Array.isArray(pane.series) ? pane.series : [],
+      height: isNonNegativeNumber(pane.height) ? pane.height : height,
+    }))
+}
+
+function totalPaneHeight(charts: ChartConfig[]): number {
+  return charts.reduce((sum, pane) => sum + pane.height, 0)
+}
+
+/** A pane's share of the total height (equal shares if the total is 0) */
+function stretchFactor(charts: ChartConfig[], index: number): number {
+  const total = totalPaneHeight(charts)
+  if (total > 0) return charts[index].height / total
+  return 1 / charts.length
+}
+
 function LightweightChartsComponent({
   args,
   theme,
 }: ComponentProps): React.ReactElement {
   const {
-    charts,
     take_screenshot,
     zoom_level = 200,
     fonts = [],
-    configureTimeScale = false,
+    // snake_case like every other arg: this is the kwarg name Python sends
+    configure_time_scale: configureTimeScale = false,
   } = args
+  const charts = normalizeCharts(args.charts, args.height)
   const chartContainerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const [hasSetInitialValue, setHasSetInitialValue] = useState(false)
@@ -239,8 +290,8 @@ function LightweightChartsComponent({
   }, [fonts])
 
   useEffect(() => {
-    if (!chartContainerRef.current || !charts?.length) {
-      console.error("No valid charts config provided.")
+    if (!chartContainerRef.current || !charts.length) {
+      console.warn("lightweight-charts-v5: no panes to draw (empty charts).")
       return
     }
 
@@ -248,10 +299,7 @@ function LightweightChartsComponent({
     isDisposed.current = false
 
     // Calculate total height for all panes
-    const totalHeight = charts.reduce(
-      (sum: number, pane: ChartConfig) => sum + pane.height,
-      0
-    )
+    const totalHeight = totalPaneHeight(charts)
 
     const containerWidth = chartContainerRef.current.clientWidth
 
@@ -481,14 +529,9 @@ function LightweightChartsComponent({
     const initializePaneHeights = () => {
       const panes = chart.panes()
 
-      // Calculate total height from all pane configs
-      const totalConfigHeight = charts.reduce((sum: number, config: ChartConfig) => sum + config.height, 0)
-
       // Set stretch factor for each pane based on its proportion of total height
       panes.forEach((pane, index) => {
-        const targetHeight = charts[index].height
-        const stretchFactor = targetHeight / totalConfigHeight
-        pane.setStretchFactor(stretchFactor)
+        if (charts[index]) pane.setStretchFactor(stretchFactor(charts, index))
       })
     }
 
@@ -505,7 +548,7 @@ function LightweightChartsComponent({
      */
     //
     panes.forEach((pane, index) => {
-      if (charts[index].title && pane) {
+      if (charts[index]?.title && pane) {
         const textColor =
           charts[0].chart?.layout?.textColor || "rgba(0, 0, 0, 1)"
 
@@ -548,13 +591,10 @@ function LightweightChartsComponent({
       if (!chartRef.current) return
 
       const panes = chartRef.current.panes()
-      const totalConfigHeight = charts.reduce((sum: number, config: ChartConfig) => sum + config.height, 0)
 
       panes.forEach((pane, index) => {
-        if (pane) {
-          const targetHeight = charts[index].height
-          const stretchFactor = targetHeight / totalConfigHeight
-          pane.setStretchFactor(stretchFactor)
+        if (pane && charts[index]) {
+          pane.setStretchFactor(stretchFactor(charts, index))
         }
       })
     }
@@ -565,7 +605,7 @@ function LightweightChartsComponent({
     // Set up chart view immediately after height initialization
     if (chartRef.current) {
       // Set initial zoom level after heights are established
-      const mainSeriesData = charts[0].series[0].data
+      const mainSeriesData = charts[0].series[0]?.data
       // Find the latest date across all series in the first pane so that
       // overlay series (e.g. volume profile reference) extend the view
       let latestTime = mainSeriesData?.[mainSeriesData.length - 1]?.time
@@ -775,10 +815,7 @@ function LightweightChartsComponent({
     <div
       style={{
         width: "100%",
-        height: `${charts.reduce(
-          (sum: number, pane: ChartConfig) => sum + pane.height,
-          0
-        )}px`,
+        height: `${totalPaneHeight(charts)}px`,
       }}
       ref={chartContainerRef}
     />

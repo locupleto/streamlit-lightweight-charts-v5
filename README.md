@@ -75,6 +75,19 @@ lightweight_charts_v5_component(
 )
 ```
 
+For a single series in a single pane, `data=` is a shortcut for the same
+`charts=` structure: records with `open`/`high`/`low`/`close` keys are drawn
+as candlesticks, records with a `value` key as a line, in a pane `height`
+pixels tall. `charts=` takes precedence when both are given.
+
+```python
+lightweight_charts_v5_component(name=f"{ticker} Chart", data=chart_data, height=400)
+```
+
+Pass `configure_time_scale=True` to show clock times on the time axis and
+keep a right-hand margin (useful for intraday data and small multi-chart
+layouts; it can interfere with screenshots).
+
 ## Demos
 
 The repository includes a `demo/` directory with example applications. There are two main entry points:

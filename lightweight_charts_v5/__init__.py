@@ -29,6 +29,46 @@ else:
     build_dir = os.path.join(parent_dir, "frontend/build")
     _component_func = components.declare_component(COMPONENT_NAME, path=build_dir)
 
+_OHLC_KEYS = frozenset(("open", "high", "low", "close"))
+
+
+def _single_pane_charts(data, height):
+    """Wrap single-pane `data` records in the `charts` structure the frontend reads.
+
+    Records carrying open/high/low/close become a candlestick series, records
+    carrying "value" a line series. The series type is decided by the first
+    record, so all records are expected to share its shape.
+    """
+    if not isinstance(data, (list, tuple)):
+        hint = (" Convert a DataFrame with df.to_dict('records')."
+                if hasattr(data, "to_dict") else "")
+        raise TypeError(
+            f"`data` must be a list of dicts, got {type(data).__name__}.{hint}"
+        )
+    data = list(data)
+    if not data:
+        series_type = "Line"  # nothing to draw; any type renders empty
+    else:
+        first = data[0]
+        if not isinstance(first, dict):
+            raise TypeError(
+                f"`data` must be a list of dicts, got a list of {type(first).__name__}."
+            )
+        if _OHLC_KEYS <= first.keys():
+            series_type = "Candlestick"
+        elif "value" in first:
+            series_type = "Line"
+        else:
+            raise ValueError(
+                "`data` records need lowercase 'open', 'high', 'low', 'close' "
+                f"(candlesticks) or 'value' (line) keys; got {sorted(first)}."
+            )
+    return [{
+        "series": [{"type": series_type, "data": data, "options": {}}],
+        "height": height,
+    }]
+
+
 def lightweight_charts_v5_component(name, data=None,
                                     charts=None,
                                     height: int = 400,
@@ -45,9 +85,14 @@ def lightweight_charts_v5_component(name, data=None,
     name: str
         A label or title.
     data: list of dict
-        Data for a single pane chart (if not using multiple panes).
+        Shortcut for a single-pane chart with one series, used when `charts`
+        is not given. Records with "open", "high", "low" and "close" keys are
+        drawn as candlesticks, records with a "value" key as a line. The
+        pane is `height` pixels tall. For a DataFrame, pass
+        df.to_dict("records").
     charts: list of dict
         A list of pane configuration dictionaries (for multiple panes).
+        Takes precedence over `data`. One of `charts` or `data` is required.
 
         Each series in a chart can include rectangles with the following format:
         {
@@ -62,7 +107,8 @@ def lightweight_charts_v5_component(name, data=None,
         }
 
     height: int
-        Overall chart height (if using single pane or as a fallback).
+        Height in pixels of the pane built from `data`, and of any pane in
+        `charts` that has no "height" of its own.
     take_screenshot: bool
         If True, triggers a screenshot of the chart
     zoom_level: int
@@ -85,28 +131,31 @@ def lightweight_charts_v5_component(name, data=None,
     # Use different defaults based on screenshot mode
     default_value = None if take_screenshot else 0
 
-    # If charts configuration is provided, pass that.
-    # Otherwise, pass data and height.
-    if charts is not None:
-        return _component_func(
-            name=name,
-            charts=charts,
-            height=height,
-            take_screenshot=take_screenshot,
-            zoom_level=zoom_level,
-            fonts=fonts,
-            key=key,
-            configure_time_scale=configure_time_scale,
-            default=default_value
+    # The frontend renders `charts` only, so single-pane `data` is converted
+    # into an equivalent one-pane `charts` config here
+    if charts is None:
+        if data is None:
+            raise TypeError(
+                "lightweight_charts_v5_component() needs either `charts` "
+                "(a list of pane configs) or `data` (records for a single pane)."
+            )
+        charts = _single_pane_charts(data, height)
+    elif not isinstance(charts, (list, tuple)):
+        hint = " Wrap a single pane in a list: charts=[pane]." if isinstance(
+            charts, dict) else ""
+        raise TypeError(
+            f"`charts` must be a list of pane configs, got {type(charts).__name__}.{hint}"
         )
-    else:
-        return _component_func(
-            name=name,
-            data=data,
-            height=height,
-            take_screenshot=take_screenshot,
-            zoom_level=zoom_level,
-            key=key,
-            configure_time_scale=configure_time_scale,
-            default=default_value
-        )
+
+    # Kwarg names are read verbatim by the frontend (args.<name>)
+    return _component_func(
+        name=name,
+        charts=charts,
+        height=height,
+        take_screenshot=take_screenshot,
+        zoom_level=zoom_level,
+        fonts=fonts,
+        configure_time_scale=configure_time_scale,
+        key=key,
+        default=default_value,
+    )
