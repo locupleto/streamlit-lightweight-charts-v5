@@ -48,7 +48,8 @@ import yfinance as yf
 
 # Load stock data
 ticker = "AAPL"
-data = yf.download(ticker, period="100d", interval="1d", auto_adjust=False) 
+data = yf.download(ticker, period="100d", interval="1d", auto_adjust=False,
+                   multi_level_index=False)  # flat Open/Close columns
 
 # Convert data to Lightweight Charts format, ensuring values are proper floats
 chart_data = [
