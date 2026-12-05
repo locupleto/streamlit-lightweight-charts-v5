@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The documented single-pane `data=` parameter never drew anything: the
+  frontend only reads `charts`, so the component crashed with
+  `TypeError: Cannot read properties of undefined (reading 'reduce')`.
+  `data=` records are now wrapped into a one-pane `charts` config in
+  Python (candlesticks for open/high/low/close records, a line otherwise),
+  and `fonts` is no longer dropped in that mode (#29)
+- `configure_time_scale=True` had no effect: Python sent
+  `configure_time_scale` while the frontend read `configureTimeScale`.
+  The frontend now reads the snake_case name like every other argument.
+  **Apps that already pass `configure_time_scale=True` will look different
+  after upgrading**: the option now applies rightOffset, barSpacing,
+  fixLeftEdge and timeVisible as documented (#29)
+- The frontend no longer throws during render on a missing or malformed
+  `charts` config; panes without a valid `height` fall back to the
+  `height` argument instead of producing NaN sizes (#29)
+
+### Changed
+- The Python wrapper now validates its input with readable errors instead
+  of rendering a component error or a blank chart: `TypeError` when neither
+  `charts` nor `data` is given, when `charts` is not a list (e.g. a single
+  pane dict), or when `data` is not a list of dicts (a DataFrame gets a
+  `df.to_dict("records")` hint); `ValueError` when `data` records have
+  neither lowercase open/high/low/close nor value keys
+
 ## 0.2.0 (2026-07-09)
 
 ### Security

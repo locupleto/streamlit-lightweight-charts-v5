@@ -21,19 +21,20 @@ dev:
 
 # Lint Python (ruff) and frontend (eslint)
 lint:
-    ruff check lightweight_charts_v5 demo e2e
+    ruff check lightweight_charts_v5 demo e2e tests
     cd {{frontend}} && npm run lint
 
 # Auto-fix Python lint findings
 fix:
-    ruff check --fix lightweight_charts_v5 demo e2e
+    ruff check --fix lightweight_charts_v5 demo e2e tests
 
 # Typecheck the frontend
 typecheck:
     cd {{frontend}} && npm run typecheck
 
-# Run the e2e smoke test (needs a built frontend)
+# Run unit tests, then the e2e tests (e2e needs a built frontend)
 test:
+    pytest tests/ -v
     pytest e2e/ -v
 
 # Audit frontend dependencies for high/critical vulnerabilities
