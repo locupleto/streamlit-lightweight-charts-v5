@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-05)
 
 ### Fixed
 - The documented single-pane `data=` parameter never drew anything: the
