@@ -6,6 +6,15 @@ import pandas as pd
 from chart_themes import ChartTheme, ChartThemes
 
 
+def drop_missing_prices(df: pd.DataFrame) -> pd.DataFrame:
+    """Drop rows without a full set of prices, as Yahoo occasionally returns.
+
+    NaN is not valid JSON: a single such row would stop the whole chart from
+    loading, and it would also poison every indicator computed from the frame.
+    """
+    return df.dropna(subset=["Open", "High", "Low", "Close"])
+
+
 # Base stand-alone Indicator class (has its own pane)
 class Indicator(ABC):
     def __init__(self, df: pd.DataFrame, height: int = None, theme: Optional[ChartTheme] = None):

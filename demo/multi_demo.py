@@ -1,7 +1,7 @@
 import streamlit as st
 import yfinance as yf
 from chart_demo import HANDWRITTEN_FONTS
-from indicators import PriceIndicator
+from indicators import PriceIndicator, drop_missing_prices
 
 from lightweight_charts_v5 import lightweight_charts_v5_component
 
@@ -53,7 +53,7 @@ def display_chart(symbol_info, period, theme, selected_theme_name):
     try:
         # Download data
         ticker = yf.Ticker(symbol_info["symbol"])
-        df = ticker.history(period=period)
+        df = drop_missing_prices(ticker.history(period=period))
 
         # Reset index to make date a column
         df = df.reset_index()

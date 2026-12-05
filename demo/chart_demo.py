@@ -14,6 +14,7 @@ from indicators import (
     VolumeIndicator,
     VolumeProfileIndicator,
     WilliamsRIndicator,
+    drop_missing_prices,
 )
 from yield_curve import get_yield_curve_config
 
@@ -97,7 +98,7 @@ def main():
         try:
             # Get data for the past 1000 trading days (approximately 4 years)
             ticker = yf.Ticker(symbol)
-            df = ticker.history(period="1000d")
+            df = drop_missing_prices(ticker.history(period="1000d"))
 
             # Reset index to make date a column
             df = df.reset_index()
@@ -218,7 +219,7 @@ def main():
     elif demo_type == "Volume Profile Demo":
         try:
             ticker = yf.Ticker(symbol)
-            df = ticker.history(period="1000d")
+            df = drop_missing_prices(ticker.history(period="1000d"))
             df = df.reset_index()
             df = df.rename(columns={
                 'Date': 'date', 'Open': 'open', 'High': 'high',
@@ -289,7 +290,7 @@ def main():
     elif demo_type == "Ichimoku Demo":
         try:
             ticker = yf.Ticker(symbol)
-            df = ticker.history(period="1000d")
+            df = drop_missing_prices(ticker.history(period="1000d"))
             df = df.reset_index()
             df = df.rename(columns={
                 'Date': 'date', 'Open': 'open', 'High': 'high',

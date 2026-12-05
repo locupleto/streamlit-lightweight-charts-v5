@@ -2,7 +2,12 @@ import numpy as np
 import streamlit as st
 import yfinance as yf
 from chart_themes import ChartThemes
-from indicators import PriceIndicator, VolumeIndicator, VolumeProfileIndicator
+from indicators import (
+    PriceIndicator,
+    VolumeIndicator,
+    VolumeProfileIndicator,
+    drop_missing_prices,
+)
 
 from lightweight_charts_v5 import lightweight_charts_v5_component
 
@@ -34,7 +39,7 @@ def main():
     # --- Fetch data ---
     try:
         ticker = yf.Ticker(symbol)
-        df = ticker.history(period=period)
+        df = drop_missing_prices(ticker.history(period=period))
         df = df.reset_index()
         df = df.rename(columns={
             'Date': 'date', 'Open': 'open', 'High': 'high',

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- README Quick Start and demo/minimal_demo.py crashed with current
+  yfinance (`float() argument must be ... not 'Series'`): `yf.download()`
+  now returns per-ticker column pairs, so they pass
+  `multi_level_index=False`
+- The demos drop days for which Yahoo returns no prices (e.g. GOOGL on
+  2026-09-04): a NaN in the chart data is not valid JSON and stopped the
+  whole chart from loading in the multi-chart demo, or for such a symbol
+
 ## 0.2.1 (2026-12-05)
 
 ### Fixed
