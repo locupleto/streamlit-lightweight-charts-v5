@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+- Pushing a release tag now also creates the GitHub Release, with the
+  version's CHANGELOG section as its notes; the release fails before
+  publishing to PyPI if that section is missing
+
 ### Fixed
 - README Quick Start and demo/minimal_demo.py crashed with current
   yfinance (`float() argument must be ... not 'Series'`): `yf.download()`
