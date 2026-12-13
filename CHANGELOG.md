@@ -13,9 +13,11 @@
 - The view follows the main series' newest bar while it is in view and
   `shiftVisibleRangeOnNewBar` is on (the default), also when another series
   extends further right; otherwise the same bars stay in view at the same
-  zoom. Data covering a different time span (another symbol or period) gets
-  the initial `zoom_level` view. Refreshes that move nothing leave the view
-  alone, so they don't interrupt a drag or a scroll
+  zoom. Data covering a different time span (e.g. another symbol) gets the
+  initial `zoom_level` view; data overlapping the old, such as a longer
+  history of the same series, keeps the view unless the `key` changes.
+  Refreshes that move nothing leave the view alone, so they don't interrupt
+  a drag or a scroll
 - Chart configs with `yieldCurve` options are drawn with lightweight-charts'
   yield curve chart: maturities in months on a numeric axis labelled
   1M ... 30Y, spaced by maturity. Before, they were drawn on a time axis

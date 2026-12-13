@@ -14,14 +14,12 @@ LARGE_US_STOCKS = [
     {"symbol": "NVDA", "name": "NVIDIA Corporation"}
 ]
 
-def run_multi_chart_demo(theme, selected_theme_name):
-    """Run the multi-chart demo with the provided theme"""
-    col1, col2, col3, col4, col5 = st.columns([1, 1, 1, 1, 1])
+HISTORY_OPTIONS = ["1 Month", "3 Months", "6 Months", "1 Year"]
 
-    with col1:
-        history_options = ["1 Month", "3 Months", "6 Months", "1 Year"]
-        selected_history = st.selectbox("History Length", history_options, index=1)
 
+def run_multi_chart_demo(theme, selected_theme_name, selected_history="3 Months"):
+    """Run the multi-chart demo with the provided theme and one of
+    HISTORY_OPTIONS (chart_demo.py puts that menu in its control row)"""
     # Parse history length
     if "Month" in selected_history:
         months = int(selected_history.split()[0])
@@ -98,7 +96,10 @@ def display_chart(symbol_info, period, theme, selected_theme_name):
             take_screenshot=False,
             configure_time_scale=False,
             fonts=HANDWRITTEN_FONTS if selected_theme_name == "Custom" else None,
-            key=f"chart_{symbol_info['symbol']}"
+            # The period is part of the key: another period starts a new
+            # chart with the initial view. With the same key, a longer
+            # history of the same symbol would keep the old view
+            key=f"chart_{symbol_info['symbol']}_{period}"
         )
 
     except Exception as e:

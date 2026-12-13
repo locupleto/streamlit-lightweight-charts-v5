@@ -133,7 +133,9 @@ live_chart()
 - **The view follows the newest bar** while it is in view (with
   `shiftVisibleRangeOnNewBar`, on by default); otherwise the same bars stay in
   view. Data covering a different time span, such as another symbol, gets the
-  initial `zoom_level` view.
+  initial `zoom_level` view. Data that overlaps the old (more or less
+  history of the same series) keeps the view; to start over with the initial
+  view, change the `key`, e.g. include the period in it.
 - Markers, rectangles, the Ichimoku cloud and pane titles update with the data.
   Changing the layout (panes, series types, options, theme) rebuilds the chart.
 

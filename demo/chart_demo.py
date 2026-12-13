@@ -11,6 +11,7 @@ from lightweight_charts_v5 import lightweight_charts_v5_component
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 import ichimoku_demo  # noqa: E402
+import multi_demo  # noqa: E402
 import simulated  # noqa: E402
 import stockchart_demo  # noqa: E402
 import volume_profile_demo  # noqa: E402
@@ -88,6 +89,8 @@ def main():
         elif demo_type == "Wikipedia Attention Demo":
             symbol = st.selectbox("Symbol", list(wiki.PRESETS),
                                   format_func=wiki.asset_label)
+        elif demo_type == "Multi-Chart Demo":
+            history = st.selectbox("History Length", multi_demo.HISTORY_OPTIONS, index=1)
     live = demo_type in SYMBOL_DEMOS and symbol == simulated.SYMBOL
 
     with col3:
@@ -235,9 +238,7 @@ def main():
             handle_screenshot(result)
 
     elif demo_type == "Multi-Chart Demo":
-        # Import and run the multi_demo module's function with the current theme
-        import multi_demo
-        multi_demo.run_multi_chart_demo(theme, selected_theme)  # selected_theme is the name string
+        multi_demo.run_multi_chart_demo(theme, selected_theme, history)
 
 def handle_screenshot(result):
     """Handle screenshot data returned from the component"""
