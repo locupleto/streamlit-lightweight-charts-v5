@@ -29,7 +29,7 @@ Key features:
 
 ![Ichimoku Cloud](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_5.png?v=2)
 
-![Wikipedia Attention](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_6.png?v=3)
+![Wikipedia Attention](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/7320a11/Screenshot_6.png)
 
 ## Installation
 
