@@ -15,6 +15,13 @@ def drop_missing_prices(df: pd.DataFrame) -> pd.DataFrame:
     return df.dropna(subset=["Open", "High", "Low", "Close"])
 
 
+def _time_value(value: Any) -> Any:
+    """A chart time: UNIX seconds stay integers, anything else becomes a string."""
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    return str(value)
+
+
 # Base stand-alone Indicator class (has its own pane)
 class Indicator(ABC):
     def __init__(self, df: pd.DataFrame, height: int = None, theme: Optional[ChartTheme] = None):
@@ -828,22 +835,35 @@ class VolumeProfileIndicator(OverlayIndicator):
         self._extend_dataframe()
 
     def _extend_dataframe(self) -> None:
-        """Extend DataFrame with future business dates for profile rectangle placement."""
+        """Extend DataFrame with future time slots for profile rectangle placement.
+
+        Daily data ('YYYY-MM-DD' strings) gets future business dates. Intraday
+        data (UNIX timestamps in seconds) gets future slots one bar apart.
+        """
         if self.profile_bar_count <= 0:
             return
-        last_date = pd.to_datetime(self.df['date'].iloc[-1])
-        future_dates = pd.bdate_range(
-            start=last_date + pd.tseries.offsets.BDay(1),
-            periods=self.profile_bar_count
-        )
+        dates = self.df['date']
+        intraday = pd.api.types.is_integer_dtype(dates) and len(dates) > 1
+        if intraday:
+            step = int(np.median(np.diff(dates.to_numpy())))
+            last = int(dates.iloc[-1])
+            future = [last + step * (k + 1) for k in range(self.profile_bar_count)]
+        else:
+            last_date = pd.to_datetime(dates.iloc[-1])
+            future = [d.strftime('%Y-%m-%d') for d in pd.bdate_range(
+                start=last_date + pd.tseries.offsets.BDay(1),
+                periods=self.profile_bar_count
+            )]
         extension_rows = []
         last_row = self.df.iloc[-1].copy()
-        for date in future_dates:
+        for date in future:
             new_row = last_row.copy()
-            new_row['date'] = date.strftime('%Y-%m-%d')
+            new_row['date'] = date
             extension_rows.append(new_row)
         extension_df = pd.DataFrame(extension_rows)
         self.df = pd.concat([self.df, extension_df], ignore_index=True)
+        if intraday:  # row copies upcast the timestamps to float
+            self.df['date'] = self.df['date'].astype('int64')
 
     @staticmethod
     def _parse_rgb(rgb_str: str) -> tuple:
@@ -1013,7 +1033,7 @@ class VolumeProfileIndicator(OverlayIndicator):
         if profile_start_idx >= len(self.df):
             return []
 
-        profile_dates = [str(d) for d in self.df['date'].iloc[profile_start_idx:].values]
+        profile_dates = [_time_value(d) for d in self.df['date'].iloc[profile_start_idx:].values]
         if len(profile_dates) < 2:
             return []
 
@@ -1082,9 +1102,7 @@ class VolumeProfileIndicator(OverlayIndicator):
 
         ref_data = []
         for i in range(profile_start, len(self.df)):
-            date_val = self.df['date'].iloc[i]
-            date_str = str(date_val) if not isinstance(date_val, str) else date_val
-            ref_data.append({"time": date_str, "value": 0})
+            ref_data.append({"time": _time_value(self.df['date'].iloc[i]), "value": 0})
 
         if not ref_data:
             return []

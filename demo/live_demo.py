@@ -13,8 +13,10 @@ Two things make that work:
 import time
 
 import numpy as np
+import pandas as pd
 import streamlit as st
 from chart_themes import ChartThemes
+from indicators import VolumeProfileIndicator
 
 from lightweight_charts_v5 import lightweight_charts_v5_component
 
@@ -60,7 +62,17 @@ def advance(ticks_per_bar: int) -> None:
     tick(bars[-1], rng)
 
 
-def build_panes(bars: list[dict], theme) -> list[dict]:
+def volume_profile(bars: list[dict], strength: int) -> tuple[list[dict], list[dict]]:
+    """Rectangles for the candle series plus a hidden series that widens the
+    time scale for them. Both change on every refresh and are swapped in place."""
+    vp = VolumeProfileIndicator(pd.DataFrame(bars).rename(columns={"time": "date"}),
+                                left_strength=strength, right_strength=strength,
+                                num_bins=30, profile_bar_count=20)
+    vp.calculate()
+    return vp.get_rectangles(), vp.get_series_configs()
+
+
+def build_panes(bars: list[dict], theme, vp_strength: int = 0) -> list[dict]:
     chart = theme.to_dict()
     chart["timeScale"] = {"timeVisible": True, "secondsVisible": False}
     first, last = bars[0]["open"], bars[-1]["close"]
@@ -69,14 +81,20 @@ def build_panes(bars: list[dict], theme) -> list[dict]:
     volume = [{"time": b["time"], "value": b["volume"],
                "color": up if b["close"] >= b["open"] else down}
               for b in bars]
+    candle_series = {"type": "Candlestick", "data": candles, "options": {
+        "upColor": theme.up_color, "downColor": theme.down_color,
+        "wickUpColor": theme.up_color, "wickDownColor": theme.down_color,
+        "borderVisible": False,
+    }}
+    price_series = [candle_series]
+    if vp_strength:
+        rectangles, extra_series = volume_profile(bars, vp_strength)
+        candle_series["rectangles"] = rectangles
+        price_series += extra_series
     return [
         {
             "chart": chart,
-            "series": [{"type": "Candlestick", "data": candles, "options": {
-                "upColor": theme.up_color, "downColor": theme.down_color,
-                "wickUpColor": theme.up_color, "wickDownColor": theme.down_color,
-                "borderVisible": False,
-            }}],
+            "series": price_series,
             "height": PRICE_HEIGHT,
             # The title changes on every tick too; it is updated in place
             "title": f"DEMO 1m - simulated ({(last / first - 1) * 100:+.2f}%)",
@@ -102,6 +120,9 @@ def main():
                                         format_func=lambda s: f"{s:g} s")
     ticks_per_bar = st.sidebar.slider("Refreshes per new bar", 1, 10, 5)
     theme_name = st.sidebar.selectbox("Theme", ["Light", "Dark", "Black"], index=1)
+    show_vp = st.sidebar.checkbox("Volume profile", value=False,
+                                  help="Pivot-based volume profile, recomputed on every refresh.")
+    vp_strength = st.sidebar.slider("Profile pivot strength", 5, 30, 10) if show_vp else 0
     rebuild = st.sidebar.checkbox(
         "Rebuild on every refresh (old behaviour)", value=False,
         help="Gives the component a new key each refresh, so it is rebuilt "
@@ -126,7 +147,7 @@ def main():
         bars = st.session_state.bars
         lightweight_charts_v5_component(
             name="live",
-            charts=build_panes(bars, theme),
+            charts=build_panes(bars, theme, vp_strength),
             height=PRICE_HEIGHT + VOLUME_HEIGHT,
             zoom_level=120,
             key=f"live_chart_{st.session_state.remounts}",

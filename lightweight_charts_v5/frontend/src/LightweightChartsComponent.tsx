@@ -49,13 +49,15 @@ import {
   createTextWatermark,
   createSeriesMarkers,
   IChartApi,
+  ISeriesMarkersPluginApi,
+  ISeriesPrimitive,
   ITextWatermarkPluginApi,
   TextWatermarkOptions,
   DeepPartial,
   Time,
 } from "lightweight-charts"
 
-import { dataKey, layoutKey, planDataChange } from "./dataUpdates"
+import { dataKey, layoutKey, overlayKey, planDataChange } from "./dataUpdates"
 
 import { StaticRectangle } from "./plugins/StaticRectanglePlugin"
 import {
@@ -248,6 +250,65 @@ function titleWatermarkOptions(
 
 type AnySeries = ISeriesApi<"Candlestick" | "Histogram" | "Line" | "Area" | "Bar">
 
+/** What is drawn on top of one series, so it can be swapped in place */
+interface SeriesOverlays {
+  key: string
+  markers: ISeriesMarkersPluginApi<Time> | null
+  primitives: ISeriesPrimitive<Time>[]
+}
+
+/**
+ * Draw a series' markers, rectangles and cloud fill. An existing markers
+ * plugin is reused (setMarkers) rather than stacked; rectangles and clouds
+ * are primitives the caller detaches before drawing new ones.
+ */
+function attachOverlays(
+  chart: IChartApi,
+  series: AnySeries,
+  s: SeriesConfig,
+  markers: ISeriesMarkersPluginApi<Time> | null = null
+): SeriesOverlays {
+  const primitives: ISeriesPrimitive<Time>[] = []
+  const markerList = s.markers ?? []
+
+  if (markers) {
+    markers.setMarkers(markerList)
+  } else if (markerList.length > 0) {
+    markers = createSeriesMarkers(series, markerList)
+  }
+
+  for (const rect of s.rectangles ?? []) {
+    primitives.push(
+      new StaticRectangle(chart, series, {
+        startTime: rect.startTime,
+        startPrice: rect.startPrice,
+        endTime: rect.endTime,
+        endPrice: rect.endPrice,
+        fillColor: rect.fillColor,
+        borderColor: rect.borderColor || "#000000",
+        borderWidth: rect.borderWidth || 2,
+        opacity: rect.opacity || 0.7,
+        zOrder: rect.zOrder || "bottom",
+      })
+    )
+  }
+
+  // Fill between two value tracks, e.g. an Ichimoku kumo, regime-colored
+  if (s.cloud?.points && s.cloud.points.length > 1) {
+    const cloudOptions: IchimokuCloudOptions = {
+      points: s.cloud.points as IchimokuCloudOptions["points"],
+      bullColor: s.cloud.bullColor || "rgba(40, 200, 40, 0.15)",
+      bearColor: s.cloud.bearColor || "rgba(255, 40, 40, 0.15)",
+      bullLineColor: s.cloud.bullLineColor || "rgba(40, 200, 40, 0.45)",
+      bearLineColor: s.cloud.bearLineColor || "rgba(255, 40, 40, 0.45)",
+      lineWidth: s.cloud.lineWidth || 1,
+    }
+    primitives.push(new IchimokuCloud(chart, series, cloudOptions))
+  }
+
+  return { key: overlayKey(s), markers, primitives }
+}
+
 /** Pane height used when neither the pane nor the `height` arg gives one */
 const DEFAULT_PANE_HEIGHT = 400
 
@@ -320,6 +381,7 @@ function LightweightChartsComponent({
   const dataRef = useRef<any[][][]>([])
   const titlesRef = useRef<(string | undefined)[]>([])
   const watermarksRef = useRef<(ITextWatermarkPluginApi<Time> | null)[]>([])
+  const overlaysRef = useRef<SeriesOverlays[][]>([])
   const [hasSetInitialValue, setHasSetInitialValue] = useState(false)
   const [themeApplied, setThemeApplied] = useState(false)
   const resizeTimeoutRef = useRef<number | null>(null)
@@ -490,85 +552,15 @@ function LightweightChartsComponent({
     })
 
     /**
-     * Fourth Phase: Set markers for the series that have them
+     * Fourth Phase: Draw markers, rectangles and cloud fills (e.g. Ichimoku
+     * kumo). Kept per series so data updates can swap them in place.
      */
-    charts.forEach((paneConfig: ChartConfig, paneIndex: number) => {
-      paneConfig.series.forEach((s: SeriesConfig, seriesIndex: number) => {
-        if (
-          s.markers &&
-          s.markers.length > 0 &&
-          seriesInstances[paneIndex][seriesIndex]
-        ) {
-          // Use createSeriesMarkers instead of setMarkers
-          createSeriesMarkers(
-            seriesInstances[paneIndex][seriesIndex],
-            s.markers
-          )
-        }
-      })
-    })
+    overlaysRef.current = charts.map((paneConfig: ChartConfig, paneIndex: number) =>
+      paneConfig.series.map((s: SeriesConfig, seriesIndex: number) =>
+        attachOverlays(chart, seriesInstances[paneIndex][seriesIndex], s)
+      )
+    )
 
-    /**
-     * Fifth Phase: Add rectangles to series that have them
-     */
-    const rectangleInstances: StaticRectangle[] = []
-    charts.forEach((paneConfig: ChartConfig, paneIndex: number) => {
-      paneConfig.series.forEach((s: SeriesConfig, seriesIndex: number) => {
-        if (
-          s.rectangles &&
-          s.rectangles.length > 0 &&
-          seriesInstances[paneIndex][seriesIndex]
-        ) {
-          s.rectangles.forEach((rect: RectangleData) => {
-              const rectangle = new StaticRectangle(
-                chart,
-                seriesInstances[paneIndex][seriesIndex],
-                {
-                  startTime: rect.startTime,
-                  startPrice: rect.startPrice,
-                  endTime: rect.endTime,
-                  endPrice: rect.endPrice,
-                  fillColor: rect.fillColor,
-                  borderColor: rect.borderColor || "#000000",
-                  borderWidth: rect.borderWidth || 2,
-                  opacity: rect.opacity || 0.7,
-                  zOrder: rect.zOrder || "bottom",
-                }
-              )
-              rectangleInstances.push(rectangle)
-          })
-        }
-      })
-    })
-
-    /**
-     * Sixth Phase: Attach cloud fills (e.g. Ichimoku kumo) to their carrier
-     * series. The primitive fills between the a/b tracks, regime-colored.
-     */
-    charts.forEach((paneConfig: ChartConfig, paneIndex: number) => {
-      paneConfig.series.forEach((s: SeriesConfig, seriesIndex: number) => {
-        if (
-          s.cloud &&
-          s.cloud.points &&
-          s.cloud.points.length > 1 &&
-          seriesInstances[paneIndex][seriesIndex]
-        ) {
-          const cloudOptions: IchimokuCloudOptions = {
-            points: s.cloud.points as IchimokuCloudOptions["points"],
-            bullColor: s.cloud.bullColor || "rgba(40, 200, 40, 0.15)",
-            bearColor: s.cloud.bearColor || "rgba(255, 40, 40, 0.15)",
-            bullLineColor: s.cloud.bullLineColor || "rgba(40, 200, 40, 0.45)",
-            bearLineColor: s.cloud.bearLineColor || "rgba(255, 40, 40, 0.45)",
-            lineWidth: s.cloud.lineWidth || 1,
-          }
-          new IchimokuCloud(
-            chart,
-            seriesInstances[paneIndex][seriesIndex],
-            cloudOptions
-          )
-        }
-      })
-    })
     /**
      * Pane Height Initialization using setStretchFactor()
      *
@@ -786,6 +778,7 @@ function LightweightChartsComponent({
       window.removeEventListener("resize", handleResize)
       seriesRef.current = null
       watermarksRef.current = []
+      overlaysRef.current = []
       chart.remove()
       setThemeApplied(false)
     }
@@ -827,6 +820,20 @@ function LightweightChartsComponent({
           series.setData(next)
         }
         applyVisualHeightFraction(chart, s)
+      })
+
+      // Swap overlays whose content changed (e.g. a recomputed volume profile)
+      pane.series.forEach((s, seriesIndex) => {
+        const series = seriesInstances[paneIndex]?.[seriesIndex]
+        const current = overlaysRef.current[paneIndex]?.[seriesIndex]
+        if (!series || !current || current.key === overlayKey(s)) return
+        current.primitives.forEach((p) => series.detachPrimitive(p))
+        overlaysRef.current[paneIndex][seriesIndex] = attachOverlays(
+          chart,
+          series,
+          s,
+          current.markers
+        )
       })
 
       const watermark = watermarksRef.current[paneIndex]

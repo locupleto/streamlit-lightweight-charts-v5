@@ -12,15 +12,31 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type DataPoint = any
 
+interface SeriesLike {
+  data?: DataPoint[]
+  markers?: unknown
+  rectangles?: unknown
+  cloud?: unknown
+}
+
 interface PaneLike {
   title?: string
-  series: { data?: DataPoint[] }[]
+  series: SeriesLike[]
+}
+
+/**
+ * Key of a series' drawn overlays (markers, rectangles, cloud). Indicators
+ * such as the volume profile recompute these from the data, so they are
+ * swapped in place like data instead of rebuilding the chart.
+ */
+export function overlayKey(series: SeriesLike): string {
+  return JSON.stringify([series.markers ?? null, series.rectangles ?? null, series.cloud ?? null])
 }
 
 /**
  * Key of everything that needs a rebuild when it changes: the config with the
- * series data and the title text left out (whether a pane has a title still
- * counts, since its watermark is created with the chart).
+ * series data, overlays and title text left out (whether a pane has a title
+ * still counts, since its watermark is created with the chart).
  */
 export function layoutKey(charts: PaneLike[]): string {
   return JSON.stringify(
@@ -28,15 +44,24 @@ export function layoutKey(charts: PaneLike[]): string {
       ...pane,
       title: undefined,
       hasTitle: Boolean(pane.title),
-      series: pane.series.map((s) => ({ ...s, data: undefined })),
+      series: pane.series.map((s) => ({
+        ...s,
+        data: undefined,
+        markers: undefined,
+        rectangles: undefined,
+        cloud: undefined,
+      })),
     }))
   )
 }
 
-/** Key of what can be updated in place: the series data and pane titles */
+/** Key of what can be updated in place: series data, overlays and pane titles */
 export function dataKey(charts: PaneLike[]): string {
   return JSON.stringify(
-    charts.map((pane) => [pane.title ?? null, pane.series.map((s) => s.data ?? [])])
+    charts.map((pane) => [
+      pane.title ?? null,
+      pane.series.map((s) => [s.data ?? [], s.markers ?? null, s.rectangles ?? null, s.cloud ?? null]),
+    ])
   )
 }
 

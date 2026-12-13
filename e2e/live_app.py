@@ -2,8 +2,9 @@
 
 A fragment reruns every 0.5 s and sends the whole chart again with the
 forming bar revised and, every other run, one bar appended; the pane title
-changes too. With a stable key the component must update the existing chart
-in place instead of rebuilding it. No network or data dependencies.
+changes too, and so does a rectangle (as a recomputed volume profile would).
+With a stable key the component must update the existing chart in place
+instead of rebuilding it. No network or data dependencies.
 """
 import streamlit as st
 
@@ -27,7 +28,11 @@ def live():
     ]
     lightweight_charts_v5_component(
         name="live",
-        charts=[{"series": [{"type": "Candlestick", "data": candles, "options": {}}],
+        charts=[{"series": [{"type": "Candlestick", "data": candles, "options": {},
+                             "rectangles": [{
+                                 "startTime": candles[-20]["time"], "endTime": candles[-1]["time"],
+                                 "startPrice": 105 + n % 3, "endPrice": 100,
+                                 "fillColor": "rgba(255, 0, 0, 0.3)"}]}],
                  "height": 300, "title": f"LIVE run {n}"}],
         height=300,
         zoom_level=50,
