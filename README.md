@@ -15,6 +15,7 @@ Key features:
 - Support for drawing Rectangles for e.g. Support / Resistance areas from code
 - Volume Profile overlay with pivot-based horizontal volume distribution
 - Ichimoku Cloud overlay with regime-colored kumo fill between the Senkou spans
+- Extra indicator panes from external data, e.g. daily Wikipedia pageviews as an attention pane
 - Yield curve charts
 - Supports Screenshots
 
@@ -27,6 +28,8 @@ Key features:
 ![Volume Profile](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_4.png)
 
 ![Ichimoku Cloud](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_5.png?v=2)
+
+![Wikipedia Attention](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_6.png)
 
 ## Installation
 
