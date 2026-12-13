@@ -62,7 +62,6 @@ import {
   layoutKey,
   overlayKey,
   planDataChange,
-  timeSeconds,
   timesOverlap,
 } from "./dataUpdates"
 
@@ -345,52 +344,62 @@ function applyInitialView(chart: IChartApi, charts: ChartConfig[], zoomLevel: nu
   }
 }
 
-/** The view before the main series' data was replaced, to restore after */
+/**
+ * The view before a data change, anchored on the main series' last bar.
+ * Logical ranges are kept as they are (fractional, not snapped to bar times)
+ * so restoring them never changes the zoom.
+ */
 interface SavedView {
-  logical: { from: number; to: number } | null
-  timeRange: { from: Time; to: Time } | null
-  lastIndex: number | null // logical index of the main series' last bar
-  lastTime: unknown
+  logical: { from: number; to: number }
+  lastIndex: number // logical index of the main series' last bar
+  lastTime: Time
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function saveView(chart: IChartApi, mainData: any[]): SavedView {
+function saveView(chart: IChartApi, mainData: any[]): SavedView | null {
   const timeScale = chart.timeScale()
+  const logical = timeScale.getVisibleLogicalRange()
   const lastTime = mainData[mainData.length - 1]?.time
-  return {
-    logical: timeScale.getVisibleLogicalRange(),
-    timeRange: timeScale.getVisibleRange(),
-    lastIndex: lastTime == null ? null : timeScale.timeToIndex(lastTime, true),
-    lastTime,
-  }
+  if (!logical || lastTime == null) return null
+  const lastIndex = timeScale.timeToIndex(lastTime, true)
+  if (lastIndex == null) return null
+  return { logical: { from: logical.from, to: logical.to }, lastIndex, lastTime }
 }
 
 /**
- * After the main series' data was replaced by an overlapping set (a rolling
- * window, a longer or corrected history): a user watching the newest bar
- * keeps following it at the same zoom; a user looking back in history keeps
- * the same stretch of time.
+ * One view policy for every change to the main series, whether new bars
+ * were appended or the data was replaced by an overlapping set (a rolling
+ * window, a longer or corrected history):
+ *
+ * - Following: the newest bar was in view and the chart's
+ *   shiftVisibleRangeOnNewBar option is on, so the view keeps following the
+ *   newest bar at the same zoom width and the same offset from it, even when
+ *   other series (future slots of a reference series) extend further right.
+ * - Otherwise the same bars stay in view at the same zoom: the range moves
+ *   only by however far the old last bar's index moved (bars dropped from
+ *   or added to the start).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function restoreView(chart: IChartApi, saved: SavedView, mainData: any[]): void {
+function restoreView(chart: IChartApi, saved: SavedView, mainData: any[]): SavedView | null {
   const timeScale = chart.timeScale()
-  const { logical, timeRange, lastIndex, lastTime } = saved
+  const { logical, lastIndex, lastTime } = saved
+  const width = logical.to - logical.from
   const following =
-    timeRange != null && timeSeconds(timeRange.to) >= timeSeconds(lastTime)
-  const newLastIndex = timeScale.timeToIndex(mainData[mainData.length - 1].time, true)
+    timeScale.options().shiftVisibleRangeOnNewBar && lastIndex <= logical.to + 0.5
+  const anchorTime = following ? mainData[mainData.length - 1].time : lastTime
+  const anchorIndex = timeScale.timeToIndex(anchorTime, true)
+  const newLastTime = mainData[mainData.length - 1].time
+  const newLastIndex = timeScale.timeToIndex(newLastTime, true)
+  if (anchorIndex == null || newLastIndex == null) return null
+  const to = logical.to + (anchorIndex - lastIndex)
   try {
-    if (following && logical && lastIndex != null && newLastIndex != null) {
-      const rightEdge = newLastIndex + (logical.to - lastIndex)
-      timeScale.setVisibleLogicalRange({
-        from: rightEdge - (logical.to - logical.from),
-        to: rightEdge,
-      })
-    } else if (timeRange) {
-      timeScale.setVisibleRange(timeRange)
-    }
+    timeScale.setVisibleLogicalRange({ from: to - width, to })
   } catch (e) {
     console.warn("lightweight-charts-v5: could not restore the view", e)
+    return null
   }
+  // The view the chart will show once it applies the range
+  return { logical: { from: to - width, to }, lastIndex: newLastIndex, lastTime: newLastTime }
 }
 
 /** Pane height used when neither the pane nor the `height` arg gives one */
@@ -466,6 +475,10 @@ function LightweightChartsComponent({
   const titlesRef = useRef<(string | undefined)[]>([])
   const watermarksRef = useRef<(ITextWatermarkPluginApi<Time> | null)[]>([])
   const overlaysRef = useRef<SeriesOverlays[][]>([])
+  // lightweight-charts applies a new visible range on its next animation
+  // frame; until then this holds the view requested, so a refresh arriving
+  // within the same frame starts from it rather than from the stale range
+  const pendingViewRef = useRef<SavedView | null>(null)
   const [hasSetInitialValue, setHasSetInitialValue] = useState(false)
   const [themeApplied, setThemeApplied] = useState(false)
   const resizeTimeoutRef = useRef<number | null>(null)
@@ -578,6 +591,7 @@ function LightweightChartsComponent({
 
     // Store chart instance in ref
     chartRef.current = chart
+    pendingViewRef.current = null
     // Read-only handle for the e2e tests, which check that the view survives
     // refreshes; not part of the component's API
     Object.defineProperty(chartContainerRef.current, "__lwcChart", {
@@ -879,7 +893,11 @@ function LightweightChartsComponent({
     const prevMain = dataRef.current[0]?.[0] ?? []
     const nextMain = charts[0]?.series[0]?.data ?? []
     const mainReplaced = plans[0]?.[0]?.kind === "reset"
-    const savedView = mainReplaced && prevMain.length ? saveView(chart, prevMain) : null
+    const mainChanged = plans[0]?.[0] !== undefined && plans[0][0].kind !== "none"
+    const savedView =
+      mainChanged && prevMain.length
+        ? (pendingViewRef.current ?? saveView(chart, prevMain))
+        : null
 
     charts.forEach((pane, paneIndex) => {
       pane.series.forEach((s, seriesIndex) => {
@@ -924,12 +942,24 @@ function LightweightChartsComponent({
       }
     })
 
-    // The view follows the main series: new bars keep it (lightweight-charts
-    // handles that), replaced data keeps it if the spans overlap, and data
-    // from a different span (another day, symbol or period) starts afresh
-    if (mainReplaced) {
-      if (savedView && timesOverlap(prevMain, nextMain)) restoreView(chart, savedView, nextMain)
-      else applyInitialView(chart, charts, zoom_level)
+    // The view follows the main series (see restoreView): appended bars and
+    // overlapping replacements keep the user's view; data from a different
+    // span (another day, symbol or period) gets the initial view
+    if (mainChanged) {
+      const fresh = mainReplaced && !timesOverlap(prevMain, nextMain)
+      let pending: SavedView | null = null
+      if (savedView && !fresh && nextMain.length) {
+        pending = restoreView(chart, savedView, nextMain)
+      } else if (fresh || !prevMain.length) {
+        applyInitialView(chart, charts, zoom_level)
+      }
+      pendingViewRef.current = pending
+      if (pending) {
+        // Our frame callback runs after the chart's, which applies the range
+        requestAnimationFrame(() => {
+          if (pendingViewRef.current === pending) pendingViewRef.current = null
+        })
+      }
     }
 
     dataRef.current = charts.map((pane) => pane.series.map((s) => s.data ?? []))

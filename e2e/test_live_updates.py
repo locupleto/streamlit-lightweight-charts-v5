@@ -43,14 +43,37 @@ def open_chart(page: Page, url: str):
 
 
 def view(chart) -> dict:
-    return chart.evaluate(f"""el => {{
+    """The visible range, and where the main series' last bar sits in it."""
+    # The chart applies view changes on its next animation frame: wait two
+    return chart.evaluate(f"""async el => {{
+        const frame = () => new Promise(r => requestAnimationFrame(r))
+        await frame(); await frame()
         const c = ({CHART})(el)
-        const r = c.timeScale().getVisibleRange()
-        const l = c.timeScale().getVisibleLogicalRange()
+        const ts = c.timeScale()
+        const r = ts.getVisibleRange()
+        const l = ts.getVisibleLogicalRange()
         const d = c.panes()[0].getSeries()[0].data()
-        return {{from: r.from, to: r.to, width: l.to - l.from,
-                 last: d[d.length - 1].time, bars: d.length}}
+        const last = d[d.length - 1].time
+        return {{from: r.from, to: r.to, lfrom: l.from, lto: l.to, width: l.to - l.from,
+                 last, lastIndex: ts.timeToIndex(last, true), bars: d.length}}
     }}""")
+
+
+def set_view(chart, back: float, width: float) -> dict:
+    """Show `width` bars ending `back` bars after the main series' last bar
+    (negative: before it), wait until the chart has applied it, return it."""
+    chart.evaluate(f"""el => {{
+        const ts = ({CHART})(el).timeScale()
+        const d = ({CHART})(el).panes()[0].getSeries()[0].data()
+        const to = ts.timeToIndex(d[d.length - 1].time, true) + {back}
+        ts.setVisibleLogicalRange({{from: to - {width}, to}})
+    }}""")
+    for _ in range(50):
+        v = view(chart)
+        if abs(v["width"] - width) < 1e-6 and abs(v["lto"] - v["lastIndex"] - back) < 1e-6:
+            return v
+        chart.page.wait_for_timeout(100)
+    raise AssertionError(f"the chart did not apply the view: {v}")
 
 
 def test_refresh_keeps_the_chart_instance(page: Page, streamlit_app: StreamlitRunner):
@@ -64,31 +87,54 @@ def test_refresh_keeps_the_chart_instance(page: Page, streamlit_app: StreamlitRu
     assert not errors, errors
 
 
-@pytest.mark.parametrize("mode", ["append", "rolling"])
-def test_history_view_survives_refreshes(page: Page, streamlit_app: StreamlitRunner, mode):
-    """A user looking back in history keeps seeing the same stretch of time."""
-    chart, errors = open_chart(page, f"{streamlit_app.server_url}/?mode={mode}")
-    chart.evaluate(f"el => ({CHART})(el).timeScale().setVisibleLogicalRange({{from: 30, to: 60}})")
-    before = view(chart)
+MODES = ["append", "rolling"]
+FUTURE = [pytest.param("0", id="plain"), pytest.param("1", id="future-slots")]
+
+
+@pytest.mark.parametrize("future", FUTURE)
+@pytest.mark.parametrize("mode", MODES)
+def test_history_view_survives_refreshes(page: Page, streamlit_app: StreamlitRunner,
+                                         mode, future):
+    """A user looking back in history keeps the same bars at the same zoom."""
+    chart, errors = open_chart(page, f"{streamlit_app.server_url}/?mode={mode}&future={future}")
+    before = set_view(chart, back=-39.25, width=30.5)
     wait_runs(page, 6)  # three new bars, revisions in between
     after = view(chart)
     assert after["last"] > before["last"], "no new bars arrived"
     assert (after["from"], after["to"]) == (before["from"], before["to"]), (before, after)
+    assert abs(after["width"] - before["width"]) < 1e-6, (before, after)
     assert not errors, errors
 
 
-@pytest.mark.parametrize("mode", ["append", "rolling"])
-def test_following_view_keeps_following(page: Page, streamlit_app: StreamlitRunner, mode):
-    """A user watching the newest bar keeps following it at the same zoom."""
-    chart, errors = open_chart(page, f"{streamlit_app.server_url}/?mode={mode}")
-    chart.evaluate(f"el => ({CHART})(el).timeScale().setVisibleLogicalRange({{from: 70, to: 99}})")
-    chart.evaluate(f"el => ({CHART})(el).timeScale().scrollToRealTime()")
-    before = view(chart)
+@pytest.mark.parametrize("future", FUTURE)
+@pytest.mark.parametrize("mode", MODES)
+def test_following_view_keeps_following(page: Page, streamlit_app: StreamlitRunner,
+                                        mode, future):
+    """A user watching the newest bar keeps following it at the same zoom and
+    offset, also when another series reaches further right (future slots)."""
+    chart, errors = open_chart(page, f"{streamlit_app.server_url}/?mode={mode}&future={future}")
+    before = set_view(chart, back=5.5, width=34.5)
     wait_runs(page, 6)
     after = view(chart)
     assert after["last"] > before["last"], "no new bars arrived"
-    assert after["to"] >= after["last"], f"the newest bar is out of view: {after}"
-    assert abs(after["width"] - before["width"]) < 1.5, (before, after)
+    assert abs((after["lto"] - after["lastIndex"]) - 5.5) < 1e-6, (before, after)
+    assert abs(after["width"] - before["width"]) < 1e-6, (before, after)
     if mode == "rolling":
         assert after["bars"] == before["bars"] == 100
+    assert not errors, errors
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_no_following_when_shifting_is_off(page: Page, streamlit_app: StreamlitRunner, mode):
+    """With shiftVisibleRangeOnNewBar off the view stays on the same bars."""
+    chart, errors = open_chart(page, f"{streamlit_app.server_url}/?mode={mode}")
+    chart.evaluate(f"el => ({CHART})(el).timeScale().applyOptions("
+                   "{shiftVisibleRangeOnNewBar: false})")
+    before = set_view(chart, back=2.5, width=30.5)
+    wait_runs(page, 6)
+    after = view(chart)
+    assert after["last"] > before["last"], "no new bars arrived"
+    # New bars fill the empty space right of the last bar; nothing scrolls
+    assert after["from"] == before["from"], (before, after)
+    assert abs(after["width"] - before["width"]) < 1e-6, (before, after)
     assert not errors, errors

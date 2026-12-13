@@ -16,17 +16,21 @@ def drop_missing_prices(df: pd.DataFrame) -> pd.DataFrame:
     return df.dropna(subset=["Open", "High", "Low", "Close"])
 
 
-def _time_value(value: Any) -> Any:
-    """A chart time: UNIX seconds stay integers, dates become 'YYYY-MM-DD'
-    (intraday datetimes become UNIX seconds), anything else a string."""
-    if isinstance(value, (int, np.integer)):
-        return int(value)
-    if isinstance(value, (pd.Timestamp, np.datetime64, datetime.datetime, datetime.date)):
-        ts = pd.Timestamp(value)
-        if ts == ts.normalize():
-            return ts.strftime('%Y-%m-%d')
-        return int(ts.timestamp())
-    return str(value)
+def _time_values(values: Any) -> list[Any]:
+    """Chart times for a column, in one representation for the whole column
+    (lightweight-charts rejects a series that mixes them): UNIX seconds stay
+    integers; datetimes become 'YYYY-MM-DD' if every one is a midnight
+    (daily data), else UNIX seconds; anything else becomes a string."""
+    values = list(values)
+    if all(isinstance(v, (int, np.integer)) for v in values):
+        return [int(v) for v in values]
+    datetime_types = (pd.Timestamp, np.datetime64, datetime.datetime, datetime.date)
+    if values and all(isinstance(v, datetime_types) for v in values):
+        stamps = [pd.Timestamp(v) for v in values]
+        if all(ts == ts.normalize() for ts in stamps):
+            return [ts.strftime('%Y-%m-%d') for ts in stamps]
+        return [int(ts.timestamp()) for ts in stamps]
+    return [str(v) for v in values]
 
 
 # Base stand-alone Indicator class (has its own pane)
@@ -183,7 +187,7 @@ class PriceIndicator(Indicator):
             colors = self._get_performance_colors(is_dark_theme)
             area_data = self.df[['date', 'close']].copy()
             area_data.rename(columns={'date': 'time', 'close': 'value'}, inplace=True)
-            area_data['time'] = area_data['time'].map(_time_value)
+            area_data['time'] = _time_values(area_data['time'])
             area_records = area_data.to_dict(orient="records")
             series_config = {
                 "type": "Area",
@@ -230,7 +234,7 @@ class PriceIndicator(Indicator):
             # For line chart, we only need close prices
             line_data = self.df[['date', 'close']].copy()
             line_data.rename(columns={'date': 'time', 'close': 'value'}, inplace=True)
-            line_data['time'] = line_data['time'].map(_time_value)
+            line_data['time'] = _time_values(line_data['time'])
             series_config = {
                 "type": "Line",
                 "data": line_data.to_dict(orient="records"),
@@ -318,7 +322,7 @@ class VolumeIndicator(Indicator):
     def pane(self) -> dict[str, Any]:
         volume_data = self.df[['date', 'open', 'close', 'volume']].copy()
         volume_data.rename(columns={'date': 'time'}, inplace=True)
-        volume_data['time'] = volume_data['time'].map(_time_value)
+        volume_data['time'] = _time_values(volume_data['time'])
         volume_data['color'] = np.where(
             volume_data['open'] <= volume_data['close'],
             "rgba(38,166,154,0.8)",
@@ -576,7 +580,7 @@ class SMAIndicator(OverlayIndicator):
         """Returns a list of series configurations for overlay plotting"""
         sma_data = self.df[['date', f'SMA_{self.period}']].copy()
         sma_data.rename(columns={'date': 'time', f'SMA_{self.period}': 'value'}, inplace=True)
-        sma_data['time'] = sma_data['time'].map(_time_value)
+        sma_data['time'] = _time_values(sma_data['time'])
         sma_data = sma_data[sma_data['value'].notnull()]
 
         return [{
@@ -653,7 +657,7 @@ class MACDIndicator(Indicator):
         # Prepare MACD histogram data
         macd_data = self.df[['date', 'MACD_hist']].copy()
         macd_data.rename(columns={'date': 'time', 'MACD_hist': 'value'}, inplace=True)
-        macd_data['time'] = macd_data['time'].map(_time_value)
+        macd_data['time'] = _time_values(macd_data['time'])
 
         # Add color based on value (green for positive, red for negative)
         macd_data['color'] = np.where(
@@ -669,7 +673,7 @@ class MACDIndicator(Indicator):
         # Create zero line data
         zero_line_data = self.df[['date']].copy()
         zero_line_data.rename(columns={'date': 'time'}, inplace=True)
-        zero_line_data['time'] = zero_line_data['time'].map(_time_value)
+        zero_line_data['time'] = _time_values(zero_line_data['time'])
         zero_line_data['value'] = 0
         zero_line_records = zero_line_data.to_dict(orient="records")
 
@@ -735,7 +739,7 @@ class RSIIndicator(Indicator):
     def pane(self) -> dict[str, Any]:
         rsi_data = self.df[['date', 'RSI_14']].copy()
         rsi_data.rename(columns={'date': 'time', 'RSI_14': 'value'}, inplace=True)
-        rsi_data['time'] = rsi_data['time'].map(_time_value)
+        rsi_data['time'] = _time_values(rsi_data['time'])
         rsi_data = rsi_data[rsi_data['value'].notnull()]
         rsi_records = rsi_data.to_dict(orient="records")
 
@@ -1051,7 +1055,7 @@ class VolumeProfileIndicator(OverlayIndicator):
         if profile_start_idx >= len(self.df):
             return []
 
-        profile_dates = [_time_value(d) for d in self.df['date'].iloc[profile_start_idx:].values]
+        profile_dates = _time_values(self.df['date'].iloc[profile_start_idx:])
         if len(profile_dates) < 2:
             return []
 
@@ -1118,9 +1122,8 @@ class VolumeProfileIndicator(OverlayIndicator):
         if profile_start >= len(self.df):
             return []
 
-        ref_data = []
-        for i in range(profile_start, len(self.df)):
-            ref_data.append({"time": _time_value(self.df['date'].iloc[i]), "value": 0})
+        ref_data = [{"time": t, "value": 0}
+                    for t in _time_values(self.df['date'].iloc[profile_start:])]
 
         if not ref_data:
             return []
@@ -1155,7 +1158,7 @@ class WilliamsRIndicator(Indicator):
     def pane(self) -> dict[str, Any]:
         williams_data = self.df[['date', 'Williams_R']].copy()
         williams_data.rename(columns={'date': 'time', 'Williams_R': 'value'}, inplace=True)
-        williams_data['time'] = williams_data['time'].map(_time_value)
+        williams_data['time'] = _time_values(williams_data['time'])
         williams_data = williams_data[williams_data['value'].notnull()]
         williams_records = williams_data.to_dict(orient="records")
 

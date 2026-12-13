@@ -7,6 +7,8 @@ stable key the component must update the existing chart in place.
 
 ?mode=append  (default) the history grows from 100 bars
 ?mode=rolling the latest 100 bars only: the oldest drops as a new one arrives
+?future=1     a second series of whitespace points runs 20 bars past the
+              last candle, as a volume profile's reference series does
 
 No network or data dependencies.
 """
@@ -16,6 +18,7 @@ from lightweight_charts_v5 import lightweight_charts_v5_component
 
 st.set_page_config(layout="wide")
 rolling = st.query_params.get("mode") == "rolling"
+future = st.query_params.get("future") == "1"
 
 if "n" not in st.session_state:
     st.session_state.n = 0
@@ -32,14 +35,18 @@ def live():
          "low": 98 + i % 7, "close": 101 + i % 7 + (n % 3 if i == end - 1 else 0)}
         for i in range(start, end)
     ]
+    series = [{"type": "Candlestick", "data": candles, "options": {},
+               "rectangles": [{
+                   "startTime": candles[-20]["time"], "endTime": candles[-1]["time"],
+                   "startPrice": 105 + n % 3, "endPrice": 100,
+                   "fillColor": "rgba(255, 0, 0, 0.3)"}]}]
+    if future:
+        series.append({"type": "Line", "options": {"visible": False},
+                       "data": [{"time": candles[0]["time"] + 60 * i}
+                                for i in range(len(candles) + 20)]})
     lightweight_charts_v5_component(
         name="live",
-        charts=[{"series": [{"type": "Candlestick", "data": candles, "options": {},
-                             "rectangles": [{
-                                 "startTime": candles[-20]["time"], "endTime": candles[-1]["time"],
-                                 "startPrice": 105 + n % 3, "endPrice": 100,
-                                 "fillColor": "rgba(255, 0, 0, 0.3)"}]}],
-                 "height": 300, "title": f"LIVE run {n}"}],
+        charts=[{"series": series, "height": 300, "title": f"LIVE run {n}"}],
         height=300,
         zoom_level=50,
         key="live",
