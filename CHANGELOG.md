@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-13)
 
 ### Added
 - Live data: with a stable `key`, the component updates the existing chart
