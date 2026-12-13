@@ -7,6 +7,8 @@
   sessions, and a failed download says that Yahoo may be refusing requests
   and suggests the SIMULATED symbol. `demo/requirements.txt` lets
   `chart_demo.py` be hosted, e.g. on Streamlit Community Cloud
+- The demo runs online at https://app-lightweight-charts-v5.streamlit.app/,
+  linked from the README
 
 ## 0.3.0 (2026-12-13)
 

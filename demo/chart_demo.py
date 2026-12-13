@@ -159,7 +159,7 @@ def main():
             return
 
         try:
-            df, title = load_daily(symbol)
+            df, title = load_daily(symbol, name=SYMBOLS.get(symbol))
             charts_config, total_height = build(df, title)
         except Exception as e:
             st.error(yahoo_error(symbol, e))

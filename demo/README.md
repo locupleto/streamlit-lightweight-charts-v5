@@ -40,7 +40,8 @@ These files are imported by `chart_demo.py`. Running them directly with
 
 `requirements.txt` in this folder lets `chart_demo.py` run on a hosting
 service such as [Streamlit Community Cloud](https://streamlit.io/cloud):
-deploy the repository with `demo/chart_demo.py` as the main file. It installs
+deploy the repository with `demo/chart_demo.py` as the main file. It runs
+there at [app-lightweight-charts-v5.streamlit.app](https://app-lightweight-charts-v5.streamlit.app/). It installs
 the released component from PyPI, because the repository does not contain
 the built frontend. Yahoo Finance downloads are cached for an hour and shared
 by all visitors; if Yahoo refuses requests from the server, the demos say so,

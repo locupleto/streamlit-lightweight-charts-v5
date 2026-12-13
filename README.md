@@ -1,6 +1,10 @@
 # Streamlit Lightweight Charts v5
 
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://app-lightweight-charts-v5.streamlit.app/)
+
 A Streamlit component that integrates TradingView's Lightweight Charts v5 library, providing interactive financial charts with multi-pane support for technical analysis.
+
+**[Try the live demo](https://app-lightweight-charts-v5.streamlit.app/)**: every example below, in your browser. Pick the SIMULATED symbol to watch a chart update live.
 
 ## Overview
 
@@ -157,6 +161,9 @@ The repository includes a `demo/` directory with example applications. There are
   The StockChart, Volume Profile and Ichimoku demos take a **Symbol**: a preset,
   any Yahoo Finance ticker (Other…), or **SIMULATED**, which turns the demo live
   with simulated 1-minute bars updated in place every second (no network needed).
+
+All of `chart_demo.py` runs online at
+[app-lightweight-charts-v5.streamlit.app](https://app-lightweight-charts-v5.streamlit.app/).
 
 ```bash
 streamlit run demo/minimal_demo.py   # Minimal example
