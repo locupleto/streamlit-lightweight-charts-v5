@@ -40,6 +40,7 @@ import {
 } from "streamlit-component-lib"
 import {
   createChart,
+  createYieldCurveChart,
   CandlestickSeries,
   HistogramSeries,
   LineSeries,
@@ -323,7 +324,8 @@ function attachOverlays(
  */
 function applyInitialView(chart: IChartApi, charts: ChartConfig[], zoomLevel: number): void {
   const mainSeriesData = charts[0]?.series[0]?.data
-  if (!mainSeriesData?.length) {
+  // A yield curve is shown whole; zoom_level counts bars of a time series
+  if (!mainSeriesData?.length || isYieldCurve(charts)) {
     // Nothing to count bars from: show whatever the other series hold
     chart.timeScale().fitContent()
     return
@@ -508,6 +510,15 @@ function saveViewAt(
   }
 }
 
+/**
+ * A chart config with `yieldCurve` options is drawn by lightweight-charts'
+ * yield curve chart: times are maturities in months on a numeric axis, with
+ * points spaced by maturity and labels such as 1Y and 10Y.
+ */
+function isYieldCurve(charts: ChartConfig[]): boolean {
+  return charts[0]?.chart?.yieldCurve != null
+}
+
 /** Pane height used when neither the pane nor the `height` arg gives one */
 const DEFAULT_PANE_HEIGHT = 400
 
@@ -650,7 +661,7 @@ function LightweightChartsComponent({
     const containerWidth = chartContainerRef.current.clientWidth
 
     // Initialize the main chart container with base configuration
-    const chart = createChart(chartContainerRef.current, {
+    const chartOptions = {
       width: containerWidth,
       height: totalHeight,
       layout: theme
@@ -661,7 +672,15 @@ function LightweightChartsComponent({
         : {},
       grid: {},
       ...charts[0].chart,
-    })
+    }
+    // The yield curve chart has the same API with numeric times; the rest of
+    // the component treats it as an ordinary chart
+    const chart = isYieldCurve(charts)
+      ? (createYieldCurveChart(
+          chartContainerRef.current,
+          chartOptions as Parameters<typeof createYieldCurveChart>[1]
+        ) as unknown as IChartApi)
+      : createChart(chartContainerRef.current, chartOptions)
 
     // Apply font settings after chart creation to match documentation approach
     if (charts[0].chart?.layout?.fontFamily) {
@@ -693,7 +712,7 @@ function LightweightChartsComponent({
     })
 
     // Apply additional time scale configuration only if configureTimeScale is true
-    if (configureTimeScale) {
+    if (configureTimeScale && !isYieldCurve(charts)) {
       chart.timeScale().applyOptions({
         rightOffset: 12,
         barSpacing: 6,
