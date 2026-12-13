@@ -170,9 +170,12 @@ def test_refreshes_leave_the_view_alone(page: Page, streamlit_app: StreamlitRunn
     assert not errors, errors
 
 
-def wait_until_run(page: Page, run: int) -> None:
-    while run_count(page) < run:
+def wait_until_run(page: Page, run: int, timeout_s: float = 20) -> None:
+    for _ in range(int(timeout_s * 5)):
+        if run_count(page) >= run:
+            return
         page.wait_for_timeout(200)
+    raise AssertionError(f"the app did not reach run {run}")
 
 
 def test_trimmed_history_keeps_the_view(page: Page, streamlit_app: StreamlitRunner):

@@ -1099,15 +1099,14 @@ function LightweightChartsComponent({
         applyInitialView(chart, charts, zoom_level)
         next = "initial"
       } else if (savedView && nextEnds.length) {
-        // What the chart shows (or will show), to skip requests that move
-        // nothing. Only trusted after update(): after setData() the chart
-        // still adjusts its range when it next paints, so always request
+        // What the chart shows, to skip requests that move nothing. Only
+        // trusted after update(): after setData() the chart still adjusts its
+        // range when it next paints. And never while a request is pending: it
+        // is a right offset, relative to the scale's last point, which this
+        // change may have moved, so it must be requested again
         const replaced = plans.some((pane) => pane.some((c) => c.kind === "reset"))
-        const shown = replaced
-          ? null
-          : pending && pending !== "initial"
-            ? pending.logical
-            : chart.timeScale().getVisibleLogicalRange()
+        const shown =
+          replaced || pending ? null : chart.timeScale().getVisibleLogicalRange()
         next = restoreView(chart, savedView, nextMain, shown) ?? (pending || null)
       }
       setPendingView(next)
