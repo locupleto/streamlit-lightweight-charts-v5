@@ -8,6 +8,7 @@ Streamlit Lightweight Charts v5 is built around version 5 of the TradingView Lig
 
 Key features:
 
+- Live and intraday data: with a stable `key`, new data updates the chart in place, keeping the user's zoom and scroll position
 - Multi-pane chart layouts for price and indicators
 - Customizable themes and styles
 - Add your own favourite standalone technical indicators (RSI, MACD, Williams %R etc.)
@@ -16,8 +17,10 @@ Key features:
 - Volume Profile overlay with pivot-based horizontal volume distribution
 - Ichimoku Cloud overlay with regime-colored kumo fill between the Senkou spans
 - Extra indicator panes from external data, e.g. daily Wikipedia pageviews as an attention pane
-- Yield curve charts
+- Yield curve charts on a maturity axis (1M ... 30Y)
 - Supports Screenshots
+
+![Live intraday chart](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Live_demo.gif)
 
 ![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_1.png)
 
@@ -92,23 +95,77 @@ Pass `configure_time_scale=True` to show clock times on the time axis and
 keep a right-hand margin (useful for intraday data and small multi-chart
 layouts; it can interfere with screenshots).
 
+## Live and intraday data
+
+To refresh a chart with new data, rerun just the chart in an
+[`st.fragment`](https://docs.streamlit.io/develop/api-reference/execution-flow/st.fragment)
+and give the component a stable `key`. Each run passes the full series as
+usual; the component compares it with what it drew and updates the chart in
+place, so the user's zoom and scroll position survive the refresh:
+
+```python
+import streamlit as st
+from lightweight_charts_v5 import lightweight_charts_v5_component
+
+@st.fragment(run_every=1.0)  # rerun only this function, every second
+def live_chart():
+    bars = load_latest_bars()  # your data: [{"time": unix_seconds, "open": ..., ...}, ...]
+    lightweight_charts_v5_component(
+        name="Live",
+        charts=[{
+            "chart": {"timeScale": {"timeVisible": True}},  # clock times on the axis
+            "series": [{"type": "Candlestick", "data": bars, "options": {}}],
+            "height": 400,
+        }],
+        height=400,
+        key="live_chart",  # the same key on every run: update in place
+    )
+
+live_chart()
+```
+
+- **The `key` is what keeps the chart.** Without one, Streamlit creates a new
+  chart whenever the arguments change, which resets the view.
+- **New and revised bars are cheapest.** Appending bars and revising the last
+  one (a forming candle) uses lightweight-charts' `update()`. Any other change,
+  such as a rolling window that drops the oldest bar or a corrected history,
+  replaces that series' data.
+- **The view follows the newest bar** while it is in view (with
+  `shiftVisibleRangeOnNewBar`, on by default); otherwise the same bars stay in
+  view. Data covering a different time span, such as another symbol, gets the
+  initial `zoom_level` view.
+- Markers, rectangles, the Ichimoku cloud and pane titles update with the data.
+  Changing the layout (panes, series types, options, theme) rebuilds the chart.
+
+See `demo/live_demo.py` for a complete example with simulated 1-minute bars and
+live indicators.
+
 ## Demos
 
 The repository includes a `demo/` directory with example applications. There are two main entry points:
 
 - `minimal_demo.py`: A minimal single-chart example using Yahoo Finance stock data — the best place to start
-- `chart_demo.py`: The full-featured demo application. A **"Select Demo"** dropdown lets you switch between five demos: StockChart (candlesticks with technical indicators), Volume Profile, Ichimoku Cloud, Yield Curve, and Multi-Chart (a grid of charts)
+- `chart_demo.py`: The full-featured demo application. A **"Select Demo"** dropdown switches between seven demos:
+  - **StockChart**: candlesticks with technical indicators
+  - **Volume Profile**: pivot-based horizontal volume distribution
+  - **Ichimoku Cloud**: regime-colored kumo fill
+  - **Wikipedia Attention**: daily Wikipedia pageviews as an indicator pane
+  - **Live**: simulated 1-minute bars updated in place every second
+  - **Yield Curve**: two curves on a maturity axis
+  - **Multi-Chart**: a grid of charts
 
 ```bash
 streamlit run demo/minimal_demo.py   # Minimal example
 streamlit run demo/chart_demo.py     # Full demo with dropdown selector
 ```
 
-Two of the demos from the dropdown can also be run directly as standalone apps:
+Four of the demos from the dropdown can also be run directly as standalone apps:
 
 ```bash
-streamlit run demo/volume_profile_demo.py   # Volume profile overlay with configurable pivot detection, price bins, and value area
-streamlit run demo/ichimoku_demo.py         # Ichimoku Cloud overlay with regime-colored kumo fill
+streamlit run demo/volume_profile_demo.py      # Volume profile with configurable pivot detection, price bins, and value area
+streamlit run demo/ichimoku_demo.py            # Ichimoku Cloud with regime-colored kumo fill
+streamlit run demo/wikipedia_attention_demo.py # Daily Wikipedia pageviews under the price chart
+streamlit run demo/live_demo.py                # Live intraday chart, no network needed
 ```
 
 The remaining files (`chart_themes.py`, `indicators.py`, `multi_demo.py`, `yield_curve.py`) are supporting modules imported by `chart_demo.py` and are not meant to be run directly.

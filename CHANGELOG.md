@@ -2,7 +2,43 @@
 
 ## Unreleased
 
+### Added
+- Live data: with a stable `key`, the component updates the existing chart
+  in place when only data changes, instead of rebuilding it on every rerun,
+  so the user's zoom and scroll position survive refreshes (e.g. from
+  `st.fragment(run_every=...)`). Appended bars and a revised last bar use
+  lightweight-charts' `update()`; other changes replace that series' data.
+  Markers, rectangles, Ichimoku clouds and pane titles update in place.
+  Layout changes (panes, series types, options, theme) still rebuild
+- The view follows the main series' newest bar while it is in view and
+  `shiftVisibleRangeOnNewBar` is on (the default), also when another series
+  extends further right; otherwise the same bars stay in view at the same
+  zoom. Data covering a different time span (another symbol or period) gets
+  the initial `zoom_level` view. Refreshes that move nothing leave the view
+  alone, so they don't interrupt a drag or a scroll
+- Chart configs with `yieldCurve` options are drawn with lightweight-charts'
+  yield curve chart: maturities in months on a numeric axis labelled
+  1M ... 30Y, spaced by maturity. Before, they were drawn on a time axis
+  (labels "1970, 1, 1 ...", every maturity one bar apart)
+- Live demo (`demo/live_demo.py`, and Live Demo in `chart_demo.py`):
+  simulated 1-minute bars refreshed every second with live SMA, Ichimoku,
+  volume profile, RSI, MACD and Williams %R
+- Wikipedia attention demo: daily Wikipedia pageviews as an indicator pane
+  under the price chart, from the free Wikimedia API (#33)
+- The demo indicators accept intraday data (UNIX-second times)
+
+### Notes
+- Without a `key`, Streamlit still creates a new chart when the arguments
+  change, as before; pass a stable `key` to get in-place updates
+- With a `key` and `take_screenshot=True` held on, a data change takes a new
+  screenshot, as the rebuild did before
+- A refresh that replaces a series' data (e.g. a rolling window dropping its
+  oldest bar) sets the view and so stops a scroll animation in progress;
+  appended and revised bars do not
+
 ### Changed
+- Yield curve demo: the padding grid now starts at 0 months, so maturities
+  from 1Y up are spaced in proportion; the curves are labelled
 - Pushing a release tag now also creates the GitHub Release, with the
   version's CHANGELOG section as its notes; the release fails before
   publishing to PyPI if that section is missing
