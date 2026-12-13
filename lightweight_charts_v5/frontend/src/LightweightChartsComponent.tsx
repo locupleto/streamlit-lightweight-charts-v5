@@ -309,6 +309,31 @@ function attachOverlays(
   return { key: overlayKey(s), markers, primitives }
 }
 
+/**
+ * Show the last `zoomLevel` bars of the main series (or everything if there
+ * are fewer), extended to the latest time of any series in the first pane so
+ * overlays such as the volume profile reference stay in view.
+ */
+function applyInitialView(chart: IChartApi, charts: ChartConfig[], zoomLevel: number): void {
+  const mainSeriesData = charts[0]?.series[0]?.data
+  if (!mainSeriesData?.length) return
+  let latestTime = mainSeriesData[mainSeriesData.length - 1].time
+  for (const s of charts[0].series) {
+    if (s.data?.length) {
+      const last = s.data[s.data.length - 1].time
+      if (last > latestTime) latestTime = last
+    }
+  }
+  if (mainSeriesData.length >= zoomLevel) {
+    chart.timeScale().setVisibleRange({
+      from: mainSeriesData[mainSeriesData.length - zoomLevel].time,
+      to: latestTime,
+    })
+  } else {
+    chart.timeScale().fitContent()
+  }
+}
+
 /** Pane height used when neither the pane nor the `height` arg gives one */
 const DEFAULT_PANE_HEIGHT = 400
 
@@ -612,27 +637,7 @@ function LightweightChartsComponent({
     initializePaneHeights()
 
     // Set up chart view immediately after height initialization
-    if (chartRef.current) {
-      // Set initial zoom level after heights are established
-      const mainSeriesData = charts[0].series[0]?.data
-      // Find the latest date across all series in the first pane so that
-      // overlay series (e.g. volume profile reference) extend the view
-      let latestTime = mainSeriesData?.[mainSeriesData.length - 1]?.time
-      for (const s of charts[0].series) {
-        if (s.data?.length) {
-          const last = s.data[s.data.length - 1].time
-          if (last > latestTime) latestTime = last
-        }
-      }
-      if (mainSeriesData?.length >= zoom_level) {
-        chartRef.current.timeScale().setVisibleRange({
-          from: mainSeriesData[mainSeriesData.length - zoom_level].time,
-          to: latestTime,
-        })
-      } else {
-        chartRef.current.timeScale().fitContent()
-      }
-    }
+    applyInitialView(chart, charts, zoom_level)
 
     // Handle window resize events
     const handleResize = () => {
@@ -800,6 +805,10 @@ function LightweightChartsComponent({
     const seriesInstances = seriesRef.current
     if (!chart || !seriesInstances || isDisposed.current) return
 
+    // A whole new dataset in the main series (another symbol or period) gets
+    // the initial view again, as a rebuild did; new bars keep the user's view
+    let newDataset = false
+
     charts.forEach((pane, paneIndex) => {
       pane.series.forEach((s, seriesIndex) => {
         const series = seriesInstances[paneIndex]?.[seriesIndex]
@@ -808,6 +817,7 @@ function LightweightChartsComponent({
         const next = s.data ?? []
         const change = planDataChange(prev, next)
         if (change.kind === "none") return
+        if (paneIndex === 0 && seriesIndex === 0 && change.kind === "reset") newDataset = true
         try {
           if (change.kind === "update") {
             for (let i = change.from; i < next.length; i++) series.update(next[i])
@@ -841,6 +851,8 @@ function LightweightChartsComponent({
         watermark.applyOptions(titleWatermarkOptions(charts, paneIndex))
       }
     })
+
+    if (newDataset) applyInitialView(chart, charts, zoom_level)
 
     dataRef.current = charts.map((pane) => pane.series.map((s) => s.data ?? []))
     titlesRef.current = charts.map((pane) => pane.title)
