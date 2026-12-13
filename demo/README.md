@@ -36,6 +36,17 @@ These files are imported by `chart_demo.py`. Running them directly with
 | `chart_themes.py` | `ChartTheme` dataclass and `ChartThemes` with predefined themes (light, dark, black, custom). |
 | `indicators.py` | Indicator classes: `PriceIndicator`, `VolumeIndicator`, `VolumeProfileIndicator`, `IchimokuIndicator`, `SMAIndicator`, `RSIIndicator`, `MACDIndicator`, `WilliamsRIndicator`. |
 
+## Hosting the demo
+
+`requirements.txt` in this folder lets `chart_demo.py` run on a hosting
+service such as [Streamlit Community Cloud](https://streamlit.io/cloud):
+deploy the repository with `demo/chart_demo.py` as the main file. It installs
+the released component from PyPI, because the repository does not contain
+the built frontend. Yahoo Finance downloads are cached for an hour and shared
+by all visitors; if Yahoo refuses requests from the server, the demos say so,
+and the SIMULATED symbol, the yield curve and the Wikipedia pageviews still
+work.
+
 ## Requirements
 
 Install demo dependencies:

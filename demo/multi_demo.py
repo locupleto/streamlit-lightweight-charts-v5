@@ -1,7 +1,7 @@
 import streamlit as st
-import yfinance as yf
 from chart_demo import HANDWRITTEN_FONTS
-from indicators import PriceIndicator, drop_missing_prices
+from indicators import PriceIndicator
+from market_data import load_daily, yahoo_error
 
 from lightweight_charts_v5 import lightweight_charts_v5_component
 
@@ -49,25 +49,8 @@ def run_multi_chart_demo(theme, selected_theme_name, selected_history="3 Months"
 
 def display_chart(symbol_info, period, theme, selected_theme_name):
     try:
-        # Download data
-        ticker = yf.Ticker(symbol_info["symbol"])
-        df = drop_missing_prices(ticker.history(period=period))
-
-        # Reset index to make date a column
-        df = df.reset_index()
-
-        # Rename columns to match expected format
-        df = df.rename(columns={
-            'Date': 'date',
-            'Open': 'open',
-            'High': 'high',
-            'Low': 'low',
-            'Close': 'close',
-            'Volume': 'volume'
-        })
-
-        # Format date exactly like chart_demo
-        df['date'] = df['date'].dt.strftime('%Y-%m-%d')
+        # Daily bars from Yahoo Finance, cached for an hour
+        df, _ = load_daily(symbol_info["symbol"], period)
 
         # Create title
         title = f"{symbol_info['symbol']} - {symbol_info['name']}"
@@ -103,4 +86,4 @@ def display_chart(symbol_info, period, theme, selected_theme_name):
         )
 
     except Exception as e:
-        st.error(f"Error displaying chart for {symbol_info['symbol']}: {str(e)}")
+        st.error(yahoo_error(symbol_info["symbol"], e))

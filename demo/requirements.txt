@@ -1,0 +1,4 @@
+# For hosting chart_demo.py, e.g. on Streamlit Community Cloud: installs the
+# released component from PyPI (the repository does not contain the built
+# frontend) plus the demos' data libraries.
+streamlit-lightweight-charts-v5[demo] >= 0.3.0

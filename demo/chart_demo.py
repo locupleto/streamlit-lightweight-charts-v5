@@ -16,7 +16,7 @@ import simulated  # noqa: E402
 import stockchart_demo  # noqa: E402
 import volume_profile_demo  # noqa: E402
 import wikipedia_attention_demo as wiki  # noqa: E402
-from market_data import load_daily  # noqa: E402
+from market_data import load_daily, yahoo_error  # noqa: E402
 
 # Symbols offered by the StockChart, Volume Profile and Ichimoku demos.
 # SIMULATED turns the same demo live: simulated 1-minute bars every second.
@@ -162,7 +162,7 @@ def main():
             df, title = load_daily(symbol)
             charts_config, total_height = build(df, title)
         except Exception as e:
-            st.error(f"Error fetching data for {symbol}: {str(e)}")
+            st.error(yahoo_error(symbol, e))
             return
 
         # Wrap chart in fragment to prevent component reruns from triggering page reruns
@@ -192,7 +192,7 @@ def main():
                 spike_threshold,
             )
         except Exception as e:
-            st.error(f"Error fetching data for {symbol}: {str(e)}")
+            st.error(yahoo_error(symbol, e))
             return
 
         @st.fragment

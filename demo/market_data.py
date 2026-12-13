@@ -1,9 +1,13 @@
 """Daily prices from Yahoo Finance, in the shape the demo indicators expect."""
 import numpy as np
+import streamlit as st
 import yfinance as yf
 from indicators import drop_missing_prices
 
 
+# Cached for an hour and shared by all sessions: reruns and other visitors
+# reuse the download instead of asking Yahoo again
+@st.cache_data(ttl=3600, show_spinner=False)
 def load_daily(symbol: str, period: str = "1000d"):
     """Daily bars for `symbol` as a DataFrame with date (YYYY-MM-DD), open,
     high, low, close and volume columns, plus a chart title. Raises on an
@@ -23,3 +27,11 @@ def load_daily(symbol: str, period: str = "1000d"):
     except Exception:  # the info endpoint is flaky; the chart does not need it
         name = None
     return df, f"{symbol} - {name or symbol}"
+
+
+def yahoo_error(symbol: str, error: Exception) -> str:
+    """Message for a failed Yahoo Finance download."""
+    return (f"Could not load prices for {symbol} from Yahoo Finance ({error}). "
+            "Yahoo sometimes refuses requests, especially from shared cloud "
+            "servers; try again later, or pick the SIMULATED symbol, which "
+            "needs no network.")

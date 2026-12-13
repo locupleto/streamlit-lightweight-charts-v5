@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Demos: Yahoo Finance downloads are cached for an hour and shared by all
+  sessions, and a failed download says that Yahoo may be refusing requests
+  and suggests the SIMULATED symbol. `demo/requirements.txt` lets
+  `chart_demo.py` be hosted, e.g. on Streamlit Community Cloud
+
 ## 0.3.0 (2026-12-13)
 
 ### Added
