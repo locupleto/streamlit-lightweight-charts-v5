@@ -22,11 +22,11 @@ Key features:
 
 ![Live intraday chart](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Live_demo.gif)
 
-![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_1.png?v=3)
+![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_1.png?v=4)
 
 ![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_2.png?v=3)
 
-![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_3.png?v=3)
+![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_3.png?v=4)
 
 ![Volume Profile](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_4.png?v=3)
 

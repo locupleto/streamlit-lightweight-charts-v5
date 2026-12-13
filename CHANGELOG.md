@@ -37,6 +37,7 @@
   appended and revised bars do not
 
 ### Changed
+- Demo MACD pane: the MACD and signal lines are drawn over the histogram
 - Yield curve demo: the padding grid now starts at 0 months, so maturities
   from 1Y up are spaced in proportion; the curves are labelled
 - Pushing a release tag now also creates the GitHub Release, with the

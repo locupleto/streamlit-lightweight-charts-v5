@@ -599,8 +599,9 @@ class MACDIndicator(Indicator):
     """
     Moving Average Convergence Divergence (MACD) indicator.
 
-    Displays the MACD as a histogram with color-coded bars (green for positive, red for negative)
-    and includes a zero line reference.
+    Displays the MACD line (blue) and its signal line (orange) over a histogram
+    of their difference with color-coded bars (green for positive, red for
+    negative), and a zero line reference.
 
     Parameters
     ----------
@@ -677,6 +678,24 @@ class MACDIndicator(Indicator):
         zero_line_data['value'] = 0
         zero_line_records = zero_line_data.to_dict(orient="records")
 
+        def line_records(column: str) -> list[dict[str, Any]]:
+            line = self.df[['date', column]].dropna()
+            return [{"time": t, "value": float(v)}
+                    for t, v in zip(_time_values(line['date']), line[column])]
+
+        def line_series(column: str, color: str) -> dict[str, Any]:
+            return {
+                "type": "Line",
+                "data": line_records(column),
+                "options": {
+                    "color": color,
+                    "lineWidth": 1,
+                    "priceLineVisible": False,
+                    "lastValueVisible": True,
+                    "priceFormat": {"type": 'price', "precision": 4, "minMove": 0.0001},
+                },
+            }
+
         # Get base chart config from theme
         chart_config = self.get_chart_config()
         chart_config["timeScale"] = {"visible": False}
@@ -715,7 +734,9 @@ class MACDIndicator(Indicator):
                         "priceLineVisible": False,
                         "lastValueVisible": False,
                     }
-                }
+                },
+                line_series('MACD', "#2962FF"),
+                line_series('MACD_signal', "#FF6D00"),
             ],
             "height": self.height,
             "title": f"MACD({self.fast_period},{self.slow_period},{self.signal_period})"
