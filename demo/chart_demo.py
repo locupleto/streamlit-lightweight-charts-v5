@@ -50,7 +50,9 @@ HANDWRITTEN_FONTS = [
 
 def main():
     # Set up Streamlit page
-    st.set_page_config(layout="wide")
+    # The title shows in the browser tab, search results and link previews
+    st.set_page_config(page_title="Lightweight Charts v5 for Streamlit",
+                       page_icon="📈", layout="wide")
 
     # Styling options + screenShot-button
     col0, col1, col2, col3, col4 = st.columns([1, 1, 1, 1, 1])
