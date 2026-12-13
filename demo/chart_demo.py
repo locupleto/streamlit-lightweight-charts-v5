@@ -54,6 +54,16 @@ def main():
     st.set_page_config(page_title="Lightweight Charts v5 for Streamlit",
                        page_icon="📈", layout="wide")
 
+    # What this is, for visitors (and search engines) arriving at the hosted demo
+    st.header("Lightweight Charts v5 for Streamlit", anchor=False)
+    st.markdown(
+        "TradingView's Lightweight Charts v5 as a Streamlit component: multi-pane "
+        "charts, indicators, markers and live updates that keep the user's zoom. "
+        "Pick a demo below, or the SIMULATED symbol to watch a chart update live. "
+        "[GitHub](https://github.com/locupleto/streamlit-lightweight-charts-v5) · "
+        "`pip install streamlit-lightweight-charts-v5`"
+    )
+
     # Styling options + screenShot-button
     col0, col1, col2, col3, col4 = st.columns([1, 1, 1, 1, 1])
 
