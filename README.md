@@ -22,17 +22,17 @@ Key features:
 
 ![Live intraday chart](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Live_demo.gif)
 
-![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_1.png?v=4)
+![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_1.png?v=5)
 
-![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_2.png?v=3)
+![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_2.png?v=5)
 
-![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_3.png?v=4)
+![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_3.png?v=5)
 
-![Volume Profile](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_4.png?v=3)
+![Volume Profile](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_4.png?v=5)
 
-![Ichimoku Cloud](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_5.png?v=3)
+![Ichimoku Cloud](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_5.png?v=5)
 
-![Wikipedia Attention](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_6.png?v=3)
+![Wikipedia Attention](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_6.png?v=5)
 
 ## Installation
 
@@ -137,38 +137,35 @@ live_chart()
 - Markers, rectangles, the Ichimoku cloud and pane titles update with the data.
   Changing the layout (panes, series types, options, theme) rebuilds the chart.
 
-See `demo/live_demo.py` for a complete example with simulated 1-minute bars and
-live indicators.
+For a complete example, run `chart_demo.py` and pick the **SIMULATED** symbol:
+the StockChart, Volume Profile and Ichimoku demos then run on simulated
+1-minute bars, refreshed every second, with all their indicators.
 
 ## Demos
 
 The repository includes a `demo/` directory with example applications. There are two main entry points:
 
 - `minimal_demo.py`: A minimal single-chart example using Yahoo Finance stock data — the best place to start
-- `chart_demo.py`: The full-featured demo application. A **"Select Demo"** dropdown switches between seven demos:
-  - **StockChart**: candlesticks with technical indicators
+- `chart_demo.py`: Every other example. A **"Select Demo"** dropdown switches between six demos:
+  - **StockChart**: candlesticks with technical indicators, markers and a highlighted range
   - **Volume Profile**: pivot-based horizontal volume distribution
   - **Ichimoku Cloud**: regime-colored kumo fill
   - **Wikipedia Attention**: daily Wikipedia pageviews as an indicator pane
-  - **Live**: simulated 1-minute bars updated in place every second
   - **Yield Curve**: two curves on a maturity axis
   - **Multi-Chart**: a grid of charts
+
+  The StockChart, Volume Profile and Ichimoku demos take a **Symbol**: a preset,
+  any Yahoo Finance ticker (Other…), or **SIMULATED**, which turns the demo live
+  with simulated 1-minute bars updated in place every second (no network needed).
 
 ```bash
 streamlit run demo/minimal_demo.py   # Minimal example
 streamlit run demo/chart_demo.py     # Full demo with dropdown selector
 ```
 
-Four of the demos from the dropdown can also be run directly as standalone apps:
-
-```bash
-streamlit run demo/volume_profile_demo.py      # Volume profile with configurable pivot detection, price bins, and value area
-streamlit run demo/ichimoku_demo.py            # Ichimoku Cloud with regime-colored kumo fill
-streamlit run demo/wikipedia_attention_demo.py # Daily Wikipedia pageviews under the price chart
-streamlit run demo/live_demo.py                # Live intraday chart, no network needed
-```
-
-The remaining files (`chart_themes.py`, `indicators.py`, `multi_demo.py`, `yield_curve.py`) are supporting modules imported by `chart_demo.py` and are not meant to be run directly.
+The other files in `demo/` are modules imported by `chart_demo.py`, one per
+demo plus the shared themes, indicators and data, and are not meant to be run
+directly.
 
 See the [demo directory](https://github.com/locupleto/streamlit-lightweight-charts-v5/tree/main/demo) and its README for full details.
 

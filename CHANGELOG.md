@@ -20,9 +20,9 @@
   yield curve chart: maturities in months on a numeric axis labelled
   1M ... 30Y, spaced by maturity. Before, they were drawn on a time axis
   (labels "1970, 1, 1 ...", every maturity one bar apart)
-- Live demo (`demo/live_demo.py`, and Live Demo in `chart_demo.py`):
-  simulated 1-minute bars refreshed every second with live SMA, Ichimoku,
-  volume profile, RSI, MACD and Williams %R
+- SIMULATED symbol in `chart_demo.py`: the StockChart, Volume Profile and
+  Ichimoku demos run live on simulated 1-minute bars refreshed every second,
+  with all their indicators, markers and rectangles
 - Wikipedia attention demo: daily Wikipedia pageviews as an indicator pane
   under the price chart, from the free Wikimedia API (#33)
 - The demo indicators accept intraday data (UNIX-second times)
@@ -37,6 +37,12 @@
   appended and revised bars do not
 
 ### Changed
+- Demos: two entry points, `minimal_demo.py` and `chart_demo.py`. The
+  Symbol box of the StockChart, Volume Profile and Ichimoku demos is now a
+  dropdown of presets, SIMULATED and Other… (any Yahoo ticker). The
+  standalone `volume_profile_demo.py`, `ichimoku_demo.py` and
+  `wikipedia_attention_demo.py` apps are now modules used by `chart_demo.py`,
+  and `test_component.py` is removed
 - Demo MACD pane: the MACD and signal lines are drawn over the histogram
 - Yield curve demo: the padding grid now starts at 0 months, so maturities
   from 1Y up are spaced in proportion; the curves are labelled

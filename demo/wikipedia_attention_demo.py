@@ -3,7 +3,10 @@
 Shows how often people read an asset's Wikipedia article each day, under its
 price chart. The pageviews come from the free Wikimedia REST API: no key, no
 sign-up, daily data since July 2015. Fetched live, cached for an hour, nothing
-stored.
+stored. Wikipedia Attention Demo in chart_demo.py draws build_charts().
+
+For social-media mention counts instead of pageviews, commercial APIs such as
+AssetFeed (https://assetfeed.com/market-data/api) offer that, with an API key.
 """
 
 from urllib.parse import quote
@@ -13,10 +16,7 @@ import pandas as pd
 import requests
 import streamlit as st
 import yfinance as yf
-from chart_themes import ChartThemes
 from indicators import PriceIndicator, VolumeIndicator, drop_missing_prices
-
-from lightweight_charts_v5 import lightweight_charts_v5_component
 
 # The pageviews API needs an exact article title, not a ticker. It also counts
 # only that title: views of a redirect such as "NVIDIA" are not added to
@@ -33,7 +33,6 @@ PRESETS = {
     "BTC-USD": "Bitcoin",
     "ETH-USD": "Ethereum",
 }
-CUSTOM = "Custom..."
 
 PAGEVIEWS_URL = (
     "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/"
@@ -125,7 +124,7 @@ def attention_pane(views: pd.DataFrame, theme_name: str, highlight: bool,
 
 
 def asset_label(symbol: str) -> str:
-    return symbol if symbol == CUSTOM else f"{symbol} · {PRESETS[symbol]}"
+    return f"{symbol} · {PRESETS[symbol]}"
 
 
 def build_charts(symbol: str, article: str, period: str, theme_name: str, theme,
@@ -168,65 +167,3 @@ def build_charts(symbol: str, article: str, period: str, theme_name: str, theme,
         total_height += ATTENTION_HEIGHT
 
     return charts, total_height, len(df)
-
-
-def main():
-    st.set_page_config(layout="wide", page_title="Wikipedia Attention Demo")
-
-    col0, col1, col2, col3 = st.columns(4)
-    with col0:
-        choice = st.selectbox("Asset", [*PRESETS, CUSTOM], format_func=asset_label)
-    with col1:
-        theme_name = st.selectbox("Select Theme", ["Light", "Dark", "Black"], index=1)
-        theme = {
-            "Light": ChartThemes.light(),
-            "Dark": ChartThemes.dark(),
-            "Black": ChartThemes.black(),
-        }[theme_name]
-    with col2:
-        period = st.selectbox("Period", ["3mo", "6mo", "1y", "2y"], index=2)
-    with col3:
-        threshold = st.slider("Spike threshold (× 30-day median)", 1.5, 10.0, 3.0, 0.5)
-
-    if choice == CUSTOM:
-        col0, col1, _ = st.columns([1, 1, 2])
-        symbol = col0.text_input("Symbol", value="F").strip().upper()
-        article = col1.text_input(
-            "Wikipedia article", value="Ford Motor Company",
-            help="The exact article title as shown on en.wikipedia.org. "
-                 "A redirect title counts almost nothing.",
-        )
-    else:
-        symbol, article = choice, PRESETS[choice]
-
-    try:
-        charts, total_height, bars = build_charts(
-            symbol, article, period, theme_name, theme, threshold)
-    except Exception as e:
-        st.error(f"Error fetching prices for {symbol}: {e}")
-        return
-
-    @st.fragment
-    def render_chart():
-        return lightweight_charts_v5_component(
-            name=symbol,
-            charts=charts,
-            height=total_height,
-            zoom_level=bars,
-            key="wikipedia_attention_chart",
-        )
-
-    render_chart()
-
-    st.caption(
-        "Daily human pageviews of the asset's English Wikipedia article, from the "
-        "free Wikimedia pageviews API (no key). Weekend and holiday views are "
-        "added to the next trading day. Spikes: days above the threshold times "
-        "the 30-day median. For social-media mention counts instead, commercial "
-        "APIs such as AssetFeed (https://assetfeed.com/market-data/api) offer "
-        "that, with an API key."
-    )
-
-
-if __name__ == "__main__":
-    main()
