@@ -73,7 +73,6 @@ def init_state() -> None:
     st.session_state.live_bars = bars
     st.session_state.live_rng = rng
     st.session_state.live_ticks = 0
-    st.session_state.live_remounts = 0
 
 
 def advance(ticks_per_bar: int) -> None:
@@ -138,7 +137,7 @@ def build_charts(bars: list[dict], theme, indicators: list[str],
 
 
 def render(theme, indicators: list[str], interval: float, ticks_per_bar: int = 5,
-           vp_strength: int = 10, rebuild: bool = False, show_status: bool = True,
+           vp_strength: int = 10, show_status: bool = True,
            take_screenshot: bool = False, key: str = "live_chart",
            fonts: list[str] | None = None):
     """The live chart fragment: advances the simulation and redraws every interval."""
@@ -146,8 +145,6 @@ def render(theme, indicators: list[str], interval: float, ticks_per_bar: int = 5
     @st.fragment(run_every=interval)
     def live_chart():
         advance(ticks_per_bar)
-        if rebuild:
-            st.session_state.live_remounts += 1
         bars = st.session_state.live_bars
         charts, height = build_charts(bars, theme, indicators, vp_strength)
         result = lightweight_charts_v5_component(
@@ -157,8 +154,8 @@ def render(theme, indicators: list[str], interval: float, ticks_per_bar: int = 5
             zoom_level=ZOOM_BARS,
             take_screenshot=take_screenshot,
             fonts=fonts,
-            # A stable key keeps the chart instance; changing it rebuilds it
-            key=f"{key}_{st.session_state.live_remounts}",
+            # A stable key keeps the chart instance, so it is updated in place
+            key=key,
         )
         if show_status:
             st.caption(f"{len(bars)} bars · last close {bars[-1]['close']:.2f} · "
@@ -187,24 +184,16 @@ def main():
         if st.button("Reset data"):
             init_state()
 
-    col0, col1, col2 = st.columns([2, 1, 1])
+    col0, col1, _ = st.columns([2, 1, 1])
     with col0:
         indicators = st.multiselect("Indicators", INDICATORS, default=DEFAULT_INDICATORS)
     with col1:
         vp_strength = (st.slider("Profile pivot strength", 5, 30, 10)
                        if "Volume profile" in indicators else 10)
-    with col2:
-        st.write("")
-        st.write("")
-        rebuild = st.checkbox(
-            "Rebuild on every refresh (old behaviour)", value=False,
-            help="Gives the component a new key each refresh, so it is rebuilt "
-                 "from scratch: zoom resets and the chart flickers.",
-        )
 
     theme = {"Light": ChartThemes.light(), "Dark": ChartThemes.dark(),
              "Black": ChartThemes.black()}[theme_name]
-    render(theme, indicators, interval, ticks_per_bar, vp_strength, rebuild)
+    render(theme, indicators, interval, ticks_per_bar, vp_strength)
 
 
 if __name__ == "__main__":
