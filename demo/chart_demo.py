@@ -23,6 +23,8 @@ from lightweight_charts_v5 import lightweight_charts_v5_component
 # Add the current directory to the path so we can import multi_demo
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
+import wikipedia_attention_demo as wiki  # noqa: E402
+
 # Default symbol for the chart
 DEFAULT_SYMBOL = "^GSPC"  # S&P 500 index
 TITLE = "S&P 500 Index"
@@ -52,7 +54,8 @@ def main():
         demo_type = st.selectbox(
             "Select Demo",
             options=["StockChart Demo", "Volume Profile Demo", "Ichimoku Demo",
-                     "Yield Curve Demo", "Multi-Chart Demo"],
+                     "Wikipedia Attention Demo", "Yield Curve Demo",
+                     "Multi-Chart Demo"],
             index=0
         )
 
@@ -74,6 +77,9 @@ def main():
         # Add symbol input for yfinance
         if demo_type in ("StockChart Demo", "Volume Profile Demo", "Ichimoku Demo"):
             symbol = st.text_input("Symbol", value=DEFAULT_SYMBOL)
+        elif demo_type == "Wikipedia Attention Demo":
+            symbol = st.selectbox("Symbol", list(wiki.PRESETS),
+                                  format_func=wiki.asset_label)
 
     with col3:
         if demo_type == "StockChart Demo":
@@ -83,6 +89,9 @@ def main():
                 index=0,
                 key="chart_style_selector"
             )
+        elif demo_type == "Wikipedia Attention Demo":
+            spike_threshold = st.slider(
+                "Spike threshold (× 30-day median)", 1.5, 10.0, 3.0, 0.5)
 
     # Only show screenshot button for non-multi-chart demos
     with col4:
@@ -349,6 +358,34 @@ def main():
         except Exception as e:
             st.error(f"Error fetching data for {symbol}: {str(e)}")
             return
+
+    elif demo_type == "Wikipedia Attention Demo":
+        # Candles + volume + daily Wikipedia pageviews of the asset's article
+        try:
+            charts_config, total_height, bars = wiki.build_charts(
+                symbol, wiki.PRESETS[symbol], "1y", selected_theme, theme,
+                spike_threshold,
+            )
+        except Exception as e:
+            st.error(f"Error fetching data for {symbol}: {str(e)}")
+            return
+
+        @st.fragment
+        def render_wikipedia_attention():
+            return lightweight_charts_v5_component(
+                name=symbol,
+                charts=charts_config,
+                height=total_height,
+                zoom_level=bars,
+                take_screenshot=take_screenshot,
+                fonts=HANDWRITTEN_FONTS if selected_theme == "Custom" else None,
+                key=f"chart_{demo_type}"
+            )
+
+        result = render_wikipedia_attention()
+
+        if take_screenshot:
+            handle_screenshot(result)
 
     elif demo_type == "Yield Curve Demo":
         # Get yield curve configuration

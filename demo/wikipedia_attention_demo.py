@@ -97,13 +97,17 @@ def attention_pane(views: pd.DataFrame, theme_name: str, highlight: bool,
                    threshold: float, theme) -> dict:
     baseline = views["views"].rolling(31, min_periods=1).median()
     spike = views["views"] > threshold * baseline
-    normal_color = "rgba(120,123,134,0.45)" if theme_name == "Light" else "rgba(149,152,161,0.55)"
-    spike_color = "#e8890c" if theme_name == "Light" else "#f5a623"
+    light = theme_name in ("Light", "Custom")
+    normal_color = "rgba(120,123,134,0.45)" if light else "rgba(149,152,161,0.55)"
+    spike_color = "#e8890c" if light else "#f5a623"
     colors = np.where(highlight & spike, spike_color, normal_color)
     records = [
         {"time": d, "value": int(v), "color": c}
         for d, v, c in zip(views["date"], views["views"], colors)
     ]
+    title = "Wikipedia views"
+    if highlight:
+        title += f" · {int(spike.sum())} spike days above {threshold:g}× median"
     return {
         "chart": {**theme.to_dict(), "height": ATTENTION_HEIGHT},
         "series": [{
@@ -116,61 +120,25 @@ def attention_pane(views: pd.DataFrame, theme_name: str, highlight: bool,
             },
         }],
         "height": ATTENTION_HEIGHT,
-        "title": "Wikipedia views",
+        "title": title,
     }
 
 
-def main():
-    st.set_page_config(layout="wide", page_title="Wikipedia Attention Demo")
+def asset_label(symbol: str) -> str:
+    return symbol if symbol == CUSTOM else f"{symbol} · {PRESETS[symbol]}"
 
-    # --- Sidebar controls ---
-    st.sidebar.header("Chart Settings")
-    choice = st.sidebar.selectbox(
-        "Asset", [*PRESETS, CUSTOM],
-        format_func=lambda s: s if s == CUSTOM else f"{s} · {PRESETS[s]}",
-    )
-    if choice == CUSTOM:
-        symbol = st.sidebar.text_input("Symbol", value="F").strip().upper()
-        article = st.sidebar.text_input("Wikipedia article", value="Ford Motor Company")
-        st.sidebar.caption(
-            "Use the exact article title as shown on en.wikipedia.org. "
-            "A redirect title counts almost nothing."
-        )
-    else:
-        symbol, article = choice, PRESETS[choice]
-    period = st.sidebar.selectbox("Period", ["3mo", "6mo", "1y", "2y"], index=1)
-    theme_name = st.sidebar.selectbox("Theme", ["Light", "Dark", "Black"], index=1)
-    theme = {
-        "Light": ChartThemes.light(),
-        "Dark": ChartThemes.dark(),
-        "Black": ChartThemes.black(),
-    }[theme_name]
 
-    st.sidebar.header("Attention Pane")
-    show_volume = st.sidebar.checkbox("Show volume pane", value=True)
-    highlight = st.sidebar.checkbox("Highlight spikes", value=True)
-    threshold = st.sidebar.slider("Spike threshold (× 30-day median)", 1.5, 10.0, 3.0, 0.5)
-    st.sidebar.caption(
-        "Weekend and holiday views are added to the next trading day so the "
-        "bars line up with the candles."
-    )
+def build_charts(symbol: str, article: str, period: str, theme_name: str, theme,
+                 threshold: float, highlight: bool = True,
+                 show_volume: bool = True) -> tuple[list[dict], int, int]:
+    """Fetch prices and pageviews and return (charts, total height, bar count).
 
-    st.title("Wikipedia Attention Demo")
-    st.caption(
-        "Daily candles with a pane of how many people read the asset's Wikipedia "
-        "article each day. Free public data from the Wikimedia pageviews API: "
-        "no key, no sign-up."
-    )
-
-    # --- Fetch data ---
-    try:
-        df, name = fetch_prices(symbol, period)
-    except Exception as e:
-        st.error(f"Error fetching prices for {symbol}: {e}")
-        return
+    Warns in the page and falls back to prices only when the pageviews can't
+    be fetched. Raises when the prices can't.
+    """
+    df, name = fetch_prices(symbol, period)
     if df.empty:
-        st.error(f"No price data for {symbol}.")
-        return
+        raise ValueError(f"No price data for {symbol}.")
 
     try:
         raw = fetch_pageviews(article, df["date"].iloc[0], df["date"].iloc[-1])
@@ -181,57 +149,82 @@ def main():
         st.warning(f'No Wikipedia article titled "{article}". Showing prices only.')
     views = None if raw is None or raw.empty else align_to_trading_days(raw, df["date"])
 
-    # --- Headline figures ---
-    first, last = df["close"].iloc[0], df["close"].iloc[-1]
-    cols = st.columns(4)
-    cols[0].metric("Close", f"{last:,.2f}", f"{(last / first - 1) * 100:+.1f}% over period")
-    if views is not None:
-        baseline = views["views"].rolling(31, min_periods=1).median()
-        peak = views.loc[views["views"].idxmax()]
-        cols[1].metric("Median daily pageviews", f"{int(views['views'].median()):,}")
-        cols[2].metric(f"Peak, {peak['date']}", f"{int(peak['views']):,}")
-        cols[3].metric(f"Spike days above {threshold:.1f}×",
-                       int((views["views"] > threshold * baseline).sum()))
-
-    # --- Build chart panes ---
     price_indicator = PriceIndicator(
         df.replace({np.nan: None}), height=PRICE_HEIGHT,
         title=f"{symbol} - {name}", style="Candlestick", overlays=[], theme=theme,
     )
     price_indicator.calculate()
-    charts_config = [price_indicator.pane()]
+    charts = [price_indicator.pane()]
     total_height = PRICE_HEIGHT
 
     if show_volume:
         volume_indicator = VolumeIndicator(df, height=VOLUME_HEIGHT, theme=theme)
         volume_indicator.calculate()
-        charts_config.append(volume_indicator.pane())
+        charts.append(volume_indicator.pane())
         total_height += VOLUME_HEIGHT
 
     if views is not None:
-        charts_config.append(attention_pane(views, theme_name, highlight, threshold, theme))
+        charts.append(attention_pane(views, theme_name, highlight, threshold, theme))
         total_height += ATTENTION_HEIGHT
 
-    # --- Render ---
+    return charts, total_height, len(df)
+
+
+def main():
+    st.set_page_config(layout="wide", page_title="Wikipedia Attention Demo")
+
+    col0, col1, col2, col3 = st.columns(4)
+    with col0:
+        choice = st.selectbox("Asset", [*PRESETS, CUSTOM], format_func=asset_label)
+    with col1:
+        theme_name = st.selectbox("Select Theme", ["Light", "Dark", "Black"], index=1)
+        theme = {
+            "Light": ChartThemes.light(),
+            "Dark": ChartThemes.dark(),
+            "Black": ChartThemes.black(),
+        }[theme_name]
+    with col2:
+        period = st.selectbox("Period", ["3mo", "6mo", "1y", "2y"], index=2)
+    with col3:
+        threshold = st.slider("Spike threshold (× 30-day median)", 1.5, 10.0, 3.0, 0.5)
+
+    if choice == CUSTOM:
+        col0, col1, _ = st.columns([1, 1, 2])
+        symbol = col0.text_input("Symbol", value="F").strip().upper()
+        article = col1.text_input(
+            "Wikipedia article", value="Ford Motor Company",
+            help="The exact article title as shown on en.wikipedia.org. "
+                 "A redirect title counts almost nothing.",
+        )
+    else:
+        symbol, article = choice, PRESETS[choice]
+
+    try:
+        charts, total_height, bars = build_charts(
+            symbol, article, period, theme_name, theme, threshold)
+    except Exception as e:
+        st.error(f"Error fetching prices for {symbol}: {e}")
+        return
+
     @st.fragment
     def render_chart():
         return lightweight_charts_v5_component(
             name=symbol,
-            charts=charts_config,
+            charts=charts,
             height=total_height,
-            zoom_level=len(df),
+            zoom_level=bars,
             key="wikipedia_attention_chart",
         )
 
     render_chart()
 
-    st.info(
-        "Source: wikimedia.org/api/rest_v1/metrics/pageviews, human traffic only "
-        "(bots excluded), daily since July 2015. Fetched live and cached for an "
-        "hour with st.cache_data; nothing is stored. Pageviews measure attention, "
-        "not chatter: for daily counts of social-media mentions, commercial APIs "
-        "such as AssetFeed (https://assetfeed.com/market-data/api) offer that, "
-        "with an API key."
+    st.caption(
+        "Daily human pageviews of the asset's English Wikipedia article, from the "
+        "free Wikimedia pageviews API (no key). Weekend and holiday views are "
+        "added to the next trading day. Spikes: days above the threshold times "
+        "the 30-day median. For social-media mention counts instead, commercial "
+        "APIs such as AssetFeed (https://assetfeed.com/market-data/api) offer "
+        "that, with an API key."
     )
 
 
