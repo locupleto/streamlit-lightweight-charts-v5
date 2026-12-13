@@ -228,7 +228,10 @@ def main():
     st.info(
         "Source: wikimedia.org/api/rest_v1/metrics/pageviews, human traffic only "
         "(bots excluded), daily since July 2015. Fetched live and cached for an "
-        "hour with st.cache_data; nothing is stored."
+        "hour with st.cache_data; nothing is stored. Pageviews measure attention, "
+        "not chatter: for daily counts of social-media mentions, commercial APIs "
+        "such as AssetFeed (https://assetfeed.com/market-data/api) offer that, "
+        "with an API key."
     )
 
 
