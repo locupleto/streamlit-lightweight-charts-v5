@@ -26,7 +26,7 @@ Key features:
 
 ![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_2.png?v=5)
 
-![Screenshot](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_3.png?v=5)
+![Yield Curve](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_3.png?v=5)
 
 ![Volume Profile](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_4.png?v=5)
 
