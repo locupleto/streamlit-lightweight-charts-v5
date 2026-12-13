@@ -126,7 +126,11 @@ def main():
         if demo_type == "StockChart Demo":
             module = stockchart_demo
             def build(df, title):
-                return stockchart_demo.build_charts(df, title, theme, chart_style)
+                # Live bars: markers and the highlighted range stay on fixed
+                # bars of the history instead of moving with each new bar
+                return stockchart_demo.build_charts(
+                    df, title, theme, chart_style,
+                    history_bars=simulated.HISTORY_BARS if live else None)
         else:
             module = (volume_profile_demo if demo_type == "Volume Profile Demo"
                       else ichimoku_demo)
