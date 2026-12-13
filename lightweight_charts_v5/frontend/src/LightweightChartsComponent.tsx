@@ -49,7 +49,13 @@ import {
   createTextWatermark,
   createSeriesMarkers,
   IChartApi,
+  ITextWatermarkPluginApi,
+  TextWatermarkOptions,
+  DeepPartial,
+  Time,
 } from "lightweight-charts"
+
+import { dataKey, layoutKey, planDataChange } from "./dataUpdates"
 
 import { StaticRectangle } from "./plugins/StaticRectanglePlugin"
 import {
@@ -185,6 +191,63 @@ function calculateMaxValue(data: { value?: number }[]): number {
   return Math.max(...values)
 }
 
+/**
+ * Scale an overlay's price scale so it fills only `visualHeightFraction` of
+ * its pane (e.g. volume under the candles). Depends on the data, so it is
+ * re-applied after every data update.
+ */
+function applyVisualHeightFraction(chart: IChartApi, s: SeriesConfig): void {
+  if (!s.priceScale?.visualHeightFraction || !s.data || !s.options?.priceScaleId) return
+  const maxValue = calculateMaxValue(s.data)
+  if (maxValue > 0) {
+    // Padded range, e.g. 10x the max for 10% of the pane's height
+    chart.priceScale(s.options.priceScaleId).setVisibleRange({
+      from: 0,
+      to: maxValue / s.priceScale.visualHeightFraction,
+    })
+  }
+}
+
+/**
+ * Watermark options for a pane title.
+ *
+ * Note that a somewhat hacky approach has been taken to introduce small
+ * horizontal and vertical margins since the API lacks suitable support for
+ * that. Vertical spacing can be controlled by setting the line height of
+ * an empty text line. The Horisontal spacing is fixed to one space char.
+ */
+function titleWatermarkOptions(
+  charts: ChartConfig[],
+  index: number
+): DeepPartial<TextWatermarkOptions> {
+  const textColor = charts[0].chart?.layout?.textColor || "rgba(0, 0, 0, 1)"
+  const titleOptions = charts[index].chart?.titleOptions || {
+    fontSize: 18,
+    fontFamily: "Arial",
+    fontStyle: "bold",
+  }
+  return {
+    horzAlign: "left",
+    vertAlign: "top",
+    lines: [
+      {
+        text: " ",
+        lineHeight: 8.0,
+      },
+      {
+        text: "  " + (charts[index].title || ""),
+        color: textColor,
+        fontSize: titleOptions.fontSize,
+        fontFamily: titleOptions.fontFamily,
+        fontStyle: titleOptions.fontStyle,
+        lineHeight: 1.5,
+      },
+    ],
+  }
+}
+
+type AnySeries = ISeriesApi<"Candlestick" | "Histogram" | "Line" | "Area" | "Bar">
+
 /** Pane height used when neither the pane nor the `height` arg gives one */
 const DEFAULT_PANE_HEIGHT = 400
 
@@ -246,8 +309,17 @@ function LightweightChartsComponent({
     configure_time_scale: configureTimeScale = false,
   } = args
   const charts = normalizeCharts(args.charts, args.height)
+  // Layout changes rebuild the chart; data and title changes update it in
+  // place so the user's zoom and scroll survive refreshes (see dataUpdates.ts)
+  const chartsLayoutKey = layoutKey(charts)
+  const chartsDataKey = dataKey(charts)
   const chartContainerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
+  const seriesRef = useRef<AnySeries[][] | null>(null)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const dataRef = useRef<any[][][]>([])
+  const titlesRef = useRef<(string | undefined)[]>([])
+  const watermarksRef = useRef<(ITextWatermarkPluginApi<Time> | null)[]>([])
   const [hasSetInitialValue, setHasSetInitialValue] = useState(false)
   const [themeApplied, setThemeApplied] = useState(false)
   const resizeTimeoutRef = useRef<number | null>(null)
@@ -366,9 +438,7 @@ function LightweightChartsComponent({
      * Each pane can have multiple series, where additional series after the first
      * are treated as overlays sharing the same price scale
      */
-    const seriesInstances: ISeriesApi<
-      "Candlestick" | "Histogram" | "Line" | "Area" | "Bar"
-    >[][] = charts.map((paneConfig: ChartConfig, index: number) =>
+    const seriesInstances: AnySeries[][] = charts.map((paneConfig: ChartConfig, index: number) =>
       paneConfig.series.map((s: SeriesConfig) => {
         // Combine series options with price scale settings
         const seriesOptions = {
@@ -406,35 +476,17 @@ function LightweightChartsComponent({
       })
     })
 
+    // Remember what was drawn, for in-place data updates later
+    seriesRef.current = seriesInstances
+    dataRef.current = charts.map((pane) => pane.series.map((s) => s.data ?? []))
+    titlesRef.current = charts.map((pane) => pane.title)
+
     /**
      * Third Phase: Apply visual height fraction to price scales
      * Uses setVisibleRange() API to control overlay height
      */
     charts.forEach((paneConfig: ChartConfig) => {
-      paneConfig.series.forEach((s: SeriesConfig) => {
-        // Only process series with visualHeightFraction specified
-        if (s.priceScale?.visualHeightFraction && s.data && s.options?.priceScaleId) {
-          const priceScaleId = s.options.priceScaleId
-
-          // Get the price scale API
-          const priceScale = chart.priceScale(priceScaleId)
-
-          // Calculate max value from data
-          const maxValue = calculateMaxValue(s.data)
-
-          if (maxValue > 0) {
-            // Calculate padded range (e.g., 10x for 10% height)
-            const paddingMultiplier = 1 / s.priceScale.visualHeightFraction
-            const paddedMax = maxValue * paddingMultiplier
-
-            // Set explicit visible range
-            priceScale.setVisibleRange({
-              from: 0,
-              to: paddedMax
-            })
-          }
-        }
-      })
+      paneConfig.series.forEach((s: SeriesConfig) => applyVisualHeightFraction(chart, s))
     })
 
     /**
@@ -538,47 +590,12 @@ function LightweightChartsComponent({
     // Get all panes after series creation
     const panes = chart.panes()
 
-    /**
-     * Add watermark titles to each pane
-     *
-     * Note that a somewhat hacky approach has been taken to introduce small
-     * horizontal and vertical margins since the API lacks suitable support for
-     * that. Vertical spacing can be controlled by setting the line height of
-     * an empty text line. The Horisontal spacing is fixed to one space char.
-     */
-    //
-    panes.forEach((pane, index) => {
-      if (charts[index]?.title && pane) {
-        const textColor =
-          charts[0].chart?.layout?.textColor || "rgba(0, 0, 0, 1)"
-
-        // Get font settings from chart config
-        const titleOptions = charts[index].chart?.titleOptions || {
-          fontSize: 18,
-          fontFamily: "Arial",
-          fontStyle: "bold",
-        }
-
-        createTextWatermark(pane, {
-          horzAlign: "left",
-          vertAlign: "top",
-          lines: [
-            {
-              text: " ",
-              lineHeight: 8.0,
-            },
-            {
-              text: "  " + (charts[index].title || ""),
-              color: textColor,
-              fontSize: titleOptions.fontSize,
-              fontFamily: titleOptions.fontFamily,
-              fontStyle: titleOptions.fontStyle,
-              lineHeight: 1.5,
-            },
-          ],
-        })
-      }
-    })
+    // Add watermark titles to each pane
+    watermarksRef.current = panes.map((pane, index) =>
+      charts[index]?.title && pane
+        ? createTextWatermark(pane, titleWatermarkOptions(charts, index))
+        : null
+    )
 
     /**
      * Regular resize height handling
@@ -767,16 +784,60 @@ function LightweightChartsComponent({
       resizeObserver.disconnect()
 
       window.removeEventListener("resize", handleResize)
+      seriesRef.current = null
+      watermarksRef.current = []
       chart.remove()
       setThemeApplied(false)
     }
   }, [
-    JSON.stringify(charts),
+    chartsLayoutKey,
     JSON.stringify(theme),
     zoom_level,
     fontsLoaded,
     configureTimeScale,
   ])
+
+  /**
+   * Apply data and title changes to the existing chart. Runs after the build
+   * effect above, which records what it drew, so right after a rebuild every
+   * series compares equal and nothing is done twice.
+   */
+  useEffect(() => {
+    const chart = chartRef.current
+    const seriesInstances = seriesRef.current
+    if (!chart || !seriesInstances || isDisposed.current) return
+
+    charts.forEach((pane, paneIndex) => {
+      pane.series.forEach((s, seriesIndex) => {
+        const series = seriesInstances[paneIndex]?.[seriesIndex]
+        if (!series) return
+        const prev = dataRef.current[paneIndex]?.[seriesIndex] ?? []
+        const next = s.data ?? []
+        const change = planDataChange(prev, next)
+        if (change.kind === "none") return
+        try {
+          if (change.kind === "update") {
+            for (let i = change.from; i < next.length; i++) series.update(next[i])
+          } else {
+            series.setData(next)
+          }
+        } catch (e) {
+          // e.g. data out of time order for update(): fall back to setData
+          console.warn("lightweight-charts-v5: update failed, resetting data", e)
+          series.setData(next)
+        }
+        applyVisualHeightFraction(chart, s)
+      })
+
+      const watermark = watermarksRef.current[paneIndex]
+      if (watermark && pane.title !== titlesRef.current[paneIndex]) {
+        watermark.applyOptions(titleWatermarkOptions(charts, paneIndex))
+      }
+    })
+
+    dataRef.current = charts.map((pane) => pane.series.map((s) => s.data ?? []))
+    titlesRef.current = charts.map((pane) => pane.title)
+  }, [chartsDataKey])
 
   // Separate effect for screenshot handling stays unchanged
   useEffect(() => {
