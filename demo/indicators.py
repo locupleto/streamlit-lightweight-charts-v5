@@ -433,15 +433,24 @@ class IchimokuIndicator(OverlayIndicator):
 
         self._calculated = True
 
-    def _date_strings(self) -> list[str]:
+    def _intraday(self) -> bool:
+        """True for UNIX-second timestamps (intraday) rather than dates."""
+        return pd.api.types.is_integer_dtype(self.df['date']) and len(self.df) > 1
+
+    def _date_strings(self) -> list[Any]:
+        if self._intraday():
+            return [int(t) for t in self.df['date']]
         return pd.to_datetime(self.df['date']).dt.strftime('%Y-%m-%d').tolist()
 
-    def _future_date_strings(self, count: int) -> list[str]:
-        """Future date slots beyond the last bar (business days for the
-        daily data the demos use)."""
-        from pandas.tseries.offsets import BDay
+    def _future_date_strings(self, count: int) -> list[Any]:
+        """Future time slots beyond the last bar: business days for daily
+        data, one bar apart for intraday (UNIX-second) data."""
+        if self._intraday():
+            times = self.df['date'].to_numpy()
+            step = int(np.median(np.diff(times)))
+            return [int(times[-1]) + step * (k + 1) for k in range(count)]
         last_date = pd.to_datetime(self.df['date'].iloc[-1])
-        future = pd.bdate_range(start=last_date + BDay(1), periods=count)
+        future = pd.bdate_range(start=last_date + pd.tseries.offsets.BDay(1), periods=count)
         return [d.strftime('%Y-%m-%d') for d in future]
 
     @staticmethod

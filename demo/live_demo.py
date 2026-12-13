@@ -4,7 +4,8 @@ Simulated 1-minute bars (no network, no API key): every refresh revises the
 forming candle, and every few refreshes a new bar starts. The script sends
 the whole chart each time, as Streamlit apps do; the component applies only
 what changed to the chart already on screen, so zoom and scroll survive,
-including indicator lines, indicator panes and the volume profile.
+including indicator lines, the Ichimoku cloud, indicator panes and the
+volume profile.
 
 Two things make that work:
 - the chart lives in an ``st.fragment(run_every=...)``, so only it reruns;
@@ -20,6 +21,7 @@ import pandas as pd
 import streamlit as st
 from chart_themes import ChartThemes
 from indicators import (
+    IchimokuIndicator,
     MACDIndicator,
     PriceIndicator,
     RSIIndicator,
@@ -37,7 +39,7 @@ PRICE_HEIGHT, PANE_HEIGHT = 500, 120
 ZOOM_BARS = 150
 TITLE = "SIM - Simulated 1-minute bars"
 
-INDICATORS = ["SMA 20/50", "Volume profile", "RSI", "MACD", "Williams %R"]
+INDICATORS = ["SMA 20/50", "Ichimoku", "Volume profile", "RSI", "MACD", "Williams %R"]
 DEFAULT_INDICATORS = ["SMA 20/50", "Volume profile"]
 REFRESH_OPTIONS = [0.5, 1.0, 2.0, 5.0]
 
@@ -97,6 +99,9 @@ def build_charts(bars: list[dict], theme, indicators: list[str],
     if "SMA 20/50" in indicators:
         overlays += [SMAIndicator(df, period=20, color=theme.secondary_line_color),
                      SMAIndicator(df, period=50, color=theme.tertiary_line_color)]
+    if "Ichimoku" in indicators:
+        # Tenkan, Kijun, Chikou and the kumo cloud 26 bars into the future
+        overlays.append(IchimokuIndicator(df))
     for overlay in overlays:
         overlay.calculate()
     vp, rectangles = None, []
