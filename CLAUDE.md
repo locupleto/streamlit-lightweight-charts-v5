@@ -261,6 +261,12 @@ git tag vX.X.X && git push origin main vX.X.X
 # pyproject.toml, and publishes to PyPI.
 ```
 
+The `pypi` environment requires approval: after the tag push, the publish
+job waits until the owner approves it on the workflow run ("Review
+deployments", also announced by email); only `v*` tags may deploy to it.
+This keeps a tag push by anyone with write access (e.g. a compromised
+third-party app) from publishing to PyPI on its own.
+
 One-time setup: add a "trusted publisher" on PyPI (project settings →
 Publishing) for repo `locupleto/streamlit-lightweight-charts-v5`, workflow
 `release.yml`, environment `pypi`.
