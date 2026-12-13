@@ -70,10 +70,46 @@ export type DataChange =
   | { kind: "update"; from: number } // series.update() for next[from..]
   | { kind: "reset" } // series.setData(next)
 
+/**
+ * A canonical key for a chart time. Python can send UNIX seconds, a
+ * "YYYY-MM-DD" string or a {year, month, day} object; the object form must
+ * compare by value (each rerun deserializes a new object), and it names the
+ * same day as its string form.
+ */
+export function timeKey(time: unknown): string {
+  if (time != null && typeof time === "object") {
+    const { year, month, day } = time as { year: number; month: number; day: number }
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+  }
+  return String(time)
+}
+
+/** A chart time as UNIX seconds, for ordering and overlap checks */
+export function timeSeconds(time: unknown): number {
+  if (typeof time === "number") return time
+  return Date.parse(`${timeKey(time)}T00:00:00Z`) / 1000
+}
+
 function samePoint(a: DataPoint, b: DataPoint): boolean {
   if (a === b) return true
   if (a == null || b == null) return false
-  return a.time === b.time && JSON.stringify(a) === JSON.stringify(b)
+  if (timeKey(a.time) !== timeKey(b.time)) return false
+  return (
+    JSON.stringify({ ...a, time: undefined }) === JSON.stringify({ ...b, time: undefined })
+  )
+}
+
+/**
+ * Whether two datasets cover overlapping time spans. Replacing data with an
+ * overlapping set (a rolling window, a longer or corrected history) keeps the
+ * user's view; a set from a different span gets the initial view.
+ */
+export function timesOverlap(prev: DataPoint[], next: DataPoint[]): boolean {
+  if (prev.length === 0 || next.length === 0) return false
+  return (
+    timeSeconds(next[0].time) <= timeSeconds(prev[prev.length - 1].time) &&
+    timeSeconds(next[next.length - 1].time) >= timeSeconds(prev[0].time)
+  )
 }
 
 /**
@@ -93,7 +129,7 @@ export function planDataChange(prev: DataPoint[], next: DataPoint[]): DataChange
     if (!samePoint(prev[i], next[i])) return { kind: "reset" }
   }
   // The last old bar may be revised, but only in place: same time
-  if (prev[last]?.time !== next[last]?.time) return { kind: "reset" }
+  if (timeKey(prev[last]?.time) !== timeKey(next[last]?.time)) return { kind: "reset" }
 
   const from = samePoint(prev[last], next[last]) ? last + 1 : last
   return from >= next.length ? { kind: "none" } : { kind: "update", from }

@@ -14,6 +14,8 @@ Two things make that work:
 Also available as "Live Demo" in chart_demo.py, which shares render().
 """
 
+from __future__ import annotations
+
 import time
 
 import numpy as np

@@ -57,7 +57,14 @@ import {
   Time,
 } from "lightweight-charts"
 
-import { dataKey, layoutKey, overlayKey, planDataChange } from "./dataUpdates"
+import {
+  dataKey,
+  layoutKey,
+  overlayKey,
+  planDataChange,
+  timeSeconds,
+  timesOverlap,
+} from "./dataUpdates"
 
 import { StaticRectangle } from "./plugins/StaticRectanglePlugin"
 import {
@@ -316,7 +323,11 @@ function attachOverlays(
  */
 function applyInitialView(chart: IChartApi, charts: ChartConfig[], zoomLevel: number): void {
   const mainSeriesData = charts[0]?.series[0]?.data
-  if (!mainSeriesData?.length) return
+  if (!mainSeriesData?.length) {
+    // Nothing to count bars from: show whatever the other series hold
+    chart.timeScale().fitContent()
+    return
+  }
   let latestTime = mainSeriesData[mainSeriesData.length - 1].time
   for (const s of charts[0].series) {
     if (s.data?.length) {
@@ -331,6 +342,54 @@ function applyInitialView(chart: IChartApi, charts: ChartConfig[], zoomLevel: nu
     })
   } else {
     chart.timeScale().fitContent()
+  }
+}
+
+/** The view before the main series' data was replaced, to restore after */
+interface SavedView {
+  logical: { from: number; to: number } | null
+  timeRange: { from: Time; to: Time } | null
+  lastIndex: number | null // logical index of the main series' last bar
+  lastTime: unknown
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function saveView(chart: IChartApi, mainData: any[]): SavedView {
+  const timeScale = chart.timeScale()
+  const lastTime = mainData[mainData.length - 1]?.time
+  return {
+    logical: timeScale.getVisibleLogicalRange(),
+    timeRange: timeScale.getVisibleRange(),
+    lastIndex: lastTime == null ? null : timeScale.timeToIndex(lastTime, true),
+    lastTime,
+  }
+}
+
+/**
+ * After the main series' data was replaced by an overlapping set (a rolling
+ * window, a longer or corrected history): a user watching the newest bar
+ * keeps following it at the same zoom; a user looking back in history keeps
+ * the same stretch of time.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function restoreView(chart: IChartApi, saved: SavedView, mainData: any[]): void {
+  const timeScale = chart.timeScale()
+  const { logical, timeRange, lastIndex, lastTime } = saved
+  const following =
+    timeRange != null && timeSeconds(timeRange.to) >= timeSeconds(lastTime)
+  const newLastIndex = timeScale.timeToIndex(mainData[mainData.length - 1].time, true)
+  try {
+    if (following && logical && lastIndex != null && newLastIndex != null) {
+      const rightEdge = newLastIndex + (logical.to - lastIndex)
+      timeScale.setVisibleLogicalRange({
+        from: rightEdge - (logical.to - logical.from),
+        to: rightEdge,
+      })
+    } else if (timeRange) {
+      timeScale.setVisibleRange(timeRange)
+    }
+  } catch (e) {
+    console.warn("lightweight-charts-v5: could not restore the view", e)
   }
 }
 
@@ -519,6 +578,12 @@ function LightweightChartsComponent({
 
     // Store chart instance in ref
     chartRef.current = chart
+    // Read-only handle for the e2e tests, which check that the view survives
+    // refreshes; not part of the component's API
+    Object.defineProperty(chartContainerRef.current, "__lwcChart", {
+      value: chart,
+      configurable: true,
+    })
 
     /**
      * First Phase: Create all series including overlays
@@ -805,22 +870,29 @@ function LightweightChartsComponent({
     const seriesInstances = seriesRef.current
     if (!chart || !seriesInstances || isDisposed.current) return
 
-    // A whole new dataset in the main series (another symbol or period) gets
-    // the initial view again, as a rebuild did; new bars keep the user's view
-    let newDataset = false
+    // Plan every series first, so the view can be saved before any change
+    const plans = charts.map((pane, paneIndex) =>
+      pane.series.map((s, seriesIndex) =>
+        planDataChange(dataRef.current[paneIndex]?.[seriesIndex] ?? [], s.data ?? [])
+      )
+    )
+    const prevMain = dataRef.current[0]?.[0] ?? []
+    const nextMain = charts[0]?.series[0]?.data ?? []
+    const mainReplaced = plans[0]?.[0]?.kind === "reset"
+    const savedView = mainReplaced && prevMain.length ? saveView(chart, prevMain) : null
 
     charts.forEach((pane, paneIndex) => {
       pane.series.forEach((s, seriesIndex) => {
         const series = seriesInstances[paneIndex]?.[seriesIndex]
-        if (!series) return
-        const prev = dataRef.current[paneIndex]?.[seriesIndex] ?? []
+        const change = plans[paneIndex][seriesIndex]
+        if (!series || change.kind === "none") return
         const next = s.data ?? []
-        const change = planDataChange(prev, next)
-        if (change.kind === "none") return
-        if (paneIndex === 0 && seriesIndex === 0 && change.kind === "reset") newDataset = true
         try {
           if (change.kind === "update") {
-            for (let i = change.from; i < next.length; i++) series.update(next[i])
+            // update() writes into the object it is given (it converts date
+            // strings and adds bookkeeping fields), so pass a copy: the data
+            // kept for the next comparison must stay as Python sent it
+            for (let i = change.from; i < next.length; i++) series.update({ ...next[i] })
           } else {
             series.setData(next)
           }
@@ -852,7 +924,13 @@ function LightweightChartsComponent({
       }
     })
 
-    if (newDataset) applyInitialView(chart, charts, zoom_level)
+    // The view follows the main series: new bars keep it (lightweight-charts
+    // handles that), replaced data keeps it if the spans overlap, and data
+    // from a different span (another day, symbol or period) starts afresh
+    if (mainReplaced) {
+      if (savedView && timesOverlap(prevMain, nextMain)) restoreView(chart, savedView, nextMain)
+      else applyInitialView(chart, charts, zoom_level)
+    }
 
     dataRef.current = charts.map((pane) => pane.series.map((s) => s.data ?? []))
     titlesRef.current = charts.map((pane) => pane.title)
@@ -866,7 +944,9 @@ function LightweightChartsComponent({
     Streamlit.setFrameHeight()
   }, [framedHeight])
 
-  // Separate effect for screenshot handling stays unchanged
+  // Screenshot when the flag turns on, and again when the data changes while
+  // it stays on (as a rebuild used to do before in-place updates)
+  const screenshotDataKey = take_screenshot ? chartsDataKey : ""
   useEffect(() => {
     if (take_screenshot && chartRef.current && themeApplied) {
       const takeDelayedScreenshot = async () => {
@@ -897,7 +977,7 @@ function LightweightChartsComponent({
 
       takeDelayedScreenshot()
     }
-  }, [take_screenshot, themeApplied])
+  }, [take_screenshot, themeApplied, screenshotDataKey])
 
   return (
     <div

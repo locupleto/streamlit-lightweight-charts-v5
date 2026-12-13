@@ -32,8 +32,9 @@ fix:
 typecheck:
     cd {{frontend}} && npm run typecheck
 
-# Run unit tests, then the e2e tests (e2e needs a built frontend)
+# Run the frontend and Python unit tests, then the e2e tests (e2e needs a built frontend)
 test:
+    cd {{frontend}} && npm test
     pytest tests/ -v
     pytest e2e/ -v
 

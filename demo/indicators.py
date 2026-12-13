@@ -1,3 +1,4 @@
+import datetime
 from abc import ABC, abstractmethod
 from typing import Any, Literal, Optional
 
@@ -16,9 +17,15 @@ def drop_missing_prices(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _time_value(value: Any) -> Any:
-    """A chart time: UNIX seconds stay integers, anything else becomes a string."""
+    """A chart time: UNIX seconds stay integers, dates become 'YYYY-MM-DD'
+    (intraday datetimes become UNIX seconds), anything else a string."""
     if isinstance(value, (int, np.integer)):
         return int(value)
+    if isinstance(value, (pd.Timestamp, np.datetime64, datetime.datetime, datetime.date)):
+        ts = pd.Timestamp(value)
+        if ts == ts.normalize():
+            return ts.strftime('%Y-%m-%d')
+        return int(ts.timestamp())
     return str(value)
 
 
