@@ -28,8 +28,6 @@ Key features:
 
 ![Yield Curve](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_3.png?v=5)
 
-![Volume Profile](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_4.png?v=5)
-
 ![Ichimoku Cloud](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_5.png?v=5)
 
 ![Wikipedia Attention](https://github.com/locupleto/streamlit-lightweight-charts-v5/raw/main/Screenshot_6.png?v=5)
