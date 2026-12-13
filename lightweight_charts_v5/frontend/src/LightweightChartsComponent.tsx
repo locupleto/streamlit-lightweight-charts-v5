@@ -846,6 +846,14 @@ function LightweightChartsComponent({
     titlesRef.current = charts.map((pane) => pane.title)
   }, [chartsDataKey])
 
+  // Tell Streamlit the frame's height whenever the panes add up differently.
+  // Needed now that the same instance lives on across reruns: without it the
+  // frame keeps its first height and added panes are cut off.
+  const framedHeight = totalPaneHeight(charts)
+  useEffect(() => {
+    Streamlit.setFrameHeight()
+  }, [framedHeight])
+
   // Separate effect for screenshot handling stays unchanged
   useEffect(() => {
     if (take_screenshot && chartRef.current && themeApplied) {

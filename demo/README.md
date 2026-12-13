@@ -13,7 +13,7 @@ These files can be run directly with `streamlit run`:
 | `volume_profile_demo.py` | `streamlit run demo/volume_profile_demo.py` | Volume profile overlay demo showing pivot-based horizontal volume distribution rendered as rectangles on a candlestick chart. Includes sidebar controls for bins, pivot strength, and value area. |
 | `ichimoku_demo.py` | `streamlit run demo/ichimoku_demo.py` | Ichimoku Kinko Hyo overlay demo: Tenkan, Kijun, Chikou, and the kumo cloud filled between the forward-displaced Senkou spans (green/red by regime, splitting exactly at crossovers). Sidebar controls for all periods and displacement. |
 | `wikipedia_attention_demo.py` | `streamlit run demo/wikipedia_attention_demo.py` | Candles with a daily Wikipedia pageviews pane underneath ("attention" or chatter indicator), spikes above a multiple of the 30-day median highlighted. Free public data from the Wikimedia pageviews API, no key needed. Preset assets plus a custom symbol/article pair. For social-media mention counts instead of pageviews, commercial APIs such as [AssetFeed](https://assetfeed.com/market-data/api) offer that (API key required). |
-| `live_demo.py` | `streamlit run demo/live_demo.py` | Live intraday chart: simulated 1-minute bars refresh every second via `st.fragment(run_every=...)` while the chart keeps the user's zoom and scroll. Shows the stable-`key` pattern for live data, with a toggle to compare against a full rebuild on every refresh. No network needed. |
+| `live_demo.py` | `streamlit run demo/live_demo.py` | Live intraday chart: simulated 1-minute bars refresh every second via `st.fragment(run_every=...)` while the chart keeps the user's zoom and scroll. Indicators (SMA 20/50, volume profile, RSI, MACD, Williams %R) update live too. Shows the stable-`key` pattern for live data, with a toggle to compare against a full rebuild on every refresh. No network needed. Also in `chart_demo.py` as Live Demo. |
 | `test_component.py` | `streamlit run demo/test_component.py` | Component test using generated data (no API calls). Useful for verifying the component works without external dependencies. |
 
 ## Library Modules (Not Runnable)
@@ -40,6 +40,7 @@ Then use the **"Select Demo"** dropdown in the top-left to choose:
 - **Volume Profile Demo** - Pivot-based horizontal volume distribution overlay with POC and value area
 - **Ichimoku Demo** - Ichimoku Kinko Hyo overlay with regime-colored kumo cloud
 - **Wikipedia Attention Demo** - Candles with a daily Wikipedia pageviews pane, spike days highlighted
+- **Live Demo** - Simulated 1-minute bars with live-updating indicators; zoom and scroll survive every refresh
 - **Yield Curve Demo** - Interest rate yield curve visualization
 - **Multi-Chart Demo** - Grid of multiple stock area charts
 

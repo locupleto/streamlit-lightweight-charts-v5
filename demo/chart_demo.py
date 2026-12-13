@@ -23,6 +23,7 @@ from lightweight_charts_v5 import lightweight_charts_v5_component
 # Add the current directory to the path so we can import multi_demo
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
+import live_demo as live  # noqa: E402
 import wikipedia_attention_demo as wiki  # noqa: E402
 
 # Default symbol for the chart
@@ -54,8 +55,8 @@ def main():
         demo_type = st.selectbox(
             "Select Demo",
             options=["StockChart Demo", "Volume Profile Demo", "Ichimoku Demo",
-                     "Wikipedia Attention Demo", "Yield Curve Demo",
-                     "Multi-Chart Demo"],
+                     "Wikipedia Attention Demo", "Live Demo",
+                     "Yield Curve Demo", "Multi-Chart Demo"],
             index=0
         )
 
@@ -80,6 +81,10 @@ def main():
         elif demo_type == "Wikipedia Attention Demo":
             symbol = st.selectbox("Symbol", list(wiki.PRESETS),
                                   format_func=wiki.asset_label)
+        elif demo_type == "Live Demo":
+            live_interval = st.select_slider(
+                "Refresh every", live.REFRESH_OPTIONS, value=1.0,
+                format_func=lambda s: f"{s:g} s")
 
     with col3:
         if demo_type == "StockChart Demo":
@@ -92,10 +97,14 @@ def main():
         elif demo_type == "Wikipedia Attention Demo":
             spike_threshold = st.slider(
                 "Spike threshold (× 30-day median)", 1.5, 10.0, 3.0, 0.5)
+        elif demo_type == "Live Demo":
+            live_indicators = st.multiselect(
+                "Indicators", live.INDICATORS, default=live.DEFAULT_INDICATORS)
 
     # Only show screenshot button for non-multi-chart demos
     with col4:
-        if demo_type != "Multi-Chart Demo":
+        # A live chart redraws every second, so it has no screenshot button
+        if demo_type not in ("Multi-Chart Demo", "Live Demo"):
             st.write('')
             st.write('')
             take_screenshot = st.button("Save Screenshot", key="screenshot_button")
@@ -386,6 +395,12 @@ def main():
 
         if take_screenshot:
             handle_screenshot(result)
+
+    elif demo_type == "Live Demo":
+        # Simulated 1-minute bars, updated in place every refresh
+        live.render(theme, live_indicators, live_interval, show_status=False,
+                    key="chart_live_demo",
+                    fonts=HANDWRITTEN_FONTS if selected_theme == "Custom" else None)
 
     elif demo_type == "Yield Curve Demo":
         # Get yield curve configuration
