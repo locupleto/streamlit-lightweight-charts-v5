@@ -55,6 +55,7 @@ def view(chart) -> dict:
         const d = c.panes()[0].getSeries()[0].data()
         const last = d[d.length - 1].time
         return {{from: r.from, to: r.to, lfrom: l.from, lto: l.to, width: l.to - l.from,
+                 spacing: ts.options().barSpacing, plotWidth: ts.width(),
                  last, lastIndex: ts.timeToIndex(last, true), bars: d.length}}
     }}""")
 
@@ -74,6 +75,14 @@ def set_view(chart, back: float, width: float) -> dict:
             return v
         chart.page.wait_for_timeout(100)
     raise AssertionError(f"the chart did not apply the view: {v}")
+
+
+def assert_same_zoom(before: dict, after: dict) -> None:
+    """The same pixels per bar. The width in bars must match too unless the
+    plot area changed width (the price axis labels can change width)."""
+    assert abs(after["spacing"] - before["spacing"]) < 1e-6, (before, after)
+    if before["plotWidth"] == after["plotWidth"]:
+        assert abs(after["width"] - before["width"]) < 1e-6, (before, after)
 
 
 def test_refresh_keeps_the_chart_instance(page: Page, streamlit_app: StreamlitRunner):
@@ -102,7 +111,7 @@ def test_history_view_survives_refreshes(page: Page, streamlit_app: StreamlitRun
     after = view(chart)
     assert after["last"] > before["last"], "no new bars arrived"
     assert (after["from"], after["to"]) == (before["from"], before["to"]), (before, after)
-    assert abs(after["width"] - before["width"]) < 1e-6, (before, after)
+    assert_same_zoom(before, after)
     assert not errors, errors
 
 
@@ -118,7 +127,7 @@ def test_following_view_keeps_following(page: Page, streamlit_app: StreamlitRunn
     after = view(chart)
     assert after["last"] > before["last"], "no new bars arrived"
     assert abs((after["lto"] - after["lastIndex"]) - 5.5) < 1e-6, (before, after)
-    assert abs(after["width"] - before["width"]) < 1e-6, (before, after)
+    assert_same_zoom(before, after)
     if mode == "rolling":
         assert after["bars"] == before["bars"] == 100
     assert not errors, errors
@@ -136,5 +145,59 @@ def test_no_following_when_shifting_is_off(page: Page, streamlit_app: StreamlitR
     assert after["last"] > before["last"], "no new bars arrived"
     # New bars fill the empty space right of the last bar; nothing scrolls
     assert after["from"] == before["from"], (before, after)
-    assert abs(after["width"] - before["width"]) < 1e-6, (before, after)
+    assert_same_zoom(before, after)
+    assert not errors, errors
+
+
+@pytest.mark.parametrize("back", [pytest.param(5.5, id="following"),
+                                  pytest.param(-39.25, id="looking-back")])
+def test_refreshes_leave_the_view_alone(page: Page, streamlit_app: StreamlitRunner, back):
+    """Revised and appended bars the chart already handles must not touch the
+    view: a request would interrupt a drag or a scroll animation."""
+    chart, errors = open_chart(page, f"{streamlit_app.server_url}/?mode=append")
+    set_view(chart, back=back, width=30.5)
+    chart.evaluate(f"""el => {{
+        const ts = ({CHART})(el).timeScale()
+        window.__rangeRequests = 0
+        for (const name of ["setVisibleLogicalRange", "setVisibleRange",
+                            "scrollToPosition", "applyOptions"]) {{
+            const original = ts[name].bind(ts)
+            ts[name] = (...args) => {{ window.__rangeRequests++; return original(...args) }}
+        }}
+    }}""")
+    wait_runs(page, 6)
+    assert chart.evaluate("() => window.__rangeRequests") == 0
+    assert not errors, errors
+
+
+def wait_until_run(page: Page, run: int) -> None:
+    while run_count(page) < run:
+        page.wait_for_timeout(200)
+
+
+def test_trimmed_history_keeps_the_view(page: Page, streamlit_app: StreamlitRunner):
+    """Removing the latest bars must not move a view of bars that remain."""
+    chart, errors = open_chart(page, f"{streamlit_app.server_url}/?mode=trim")
+    assert run_count(page) < 8, "the app ran too far before the test started"
+    before = set_view(chart, back=-30.25, width=30.5)
+    wait_until_run(page, 12)
+    after = view(chart)
+    assert after["bars"] == 90, after
+    assert (after["from"], after["to"]) == (before["from"], before["to"]), (before, after)
+    assert_same_zoom(before, after)
+    assert not errors, errors
+
+
+def test_first_real_bars_get_the_initial_view(page: Page, streamlit_app: StreamlitRunner):
+    """Whitespace-only data is no view to keep: when real bars arrive they get
+    the initial view (the latest zoom_level bars)."""
+    chart, errors = open_chart(page, f"{streamlit_app.server_url}/?mode=blank")
+    assert run_count(page) < 8, "the app ran too far before the test started"
+    # Somewhere else entirely (there is no last bar to measure from yet)
+    chart.evaluate(f"el => ({CHART})(el).timeScale().setVisibleLogicalRange({{from: 10, to: 30}})")
+    page.wait_for_timeout(300)
+    wait_until_run(page, 12)
+    after = view(chart)
+    assert after["lto"] >= after["lastIndex"], f"the newest bar is out of view: {after}"
+    assert 45 <= after["width"] <= 55, after  # zoom_level=50
     assert not errors, errors
