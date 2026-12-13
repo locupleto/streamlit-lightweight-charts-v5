@@ -147,7 +147,7 @@ The repository includes a `demo/` directory with example applications. There are
 
 - `minimal_demo.py`: A minimal single-chart example using Yahoo Finance stock data — the best place to start
 - `chart_demo.py`: Every other example. A **"Select Demo"** dropdown switches between six demos:
-  - **StockChart**: candlesticks with technical indicators, markers and a highlighted range
+  - **StockChart**: candlesticks with technical indicators, Buy/Sell markers from a MACD crossover strategy and a highlighted range
   - **Volume Profile**: pivot-based horizontal volume distribution
   - **Ichimoku Cloud**: regime-colored kumo fill
   - **Wikipedia Attention**: daily Wikipedia pageviews as an indicator pane

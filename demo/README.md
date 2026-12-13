@@ -25,7 +25,7 @@ These files are imported by `chart_demo.py`. Running them directly with
 
 | File | Purpose |
 |------|---------|
-| `stockchart_demo.py` | StockChart demo panes: SMA overlays, Buy/Sell markers, a highlighted range, volume, RSI, MACD and Williams %R. |
+| `stockchart_demo.py` | StockChart demo panes: SMA overlays, Buy/Sell markers from a MACD crossover strategy (`macd_crossovers()`), a highlighted range, volume, RSI, MACD and Williams %R. |
 | `volume_profile_demo.py` | Volume Profile demo panes and its sidebar settings (bins, pivot strength, value area). |
 | `ichimoku_demo.py` | Ichimoku demo panes (Tenkan, Kijun, Chikou, regime-coloured kumo cloud) and its sidebar settings. |
 | `wikipedia_attention_demo.py` | Candles with a daily Wikipedia pageviews pane, spike days highlighted, from the free Wikimedia pageviews API (no key). For social-media mention counts instead, commercial APIs such as [AssetFeed](https://assetfeed.com/market-data/api) offer that (API key required). |

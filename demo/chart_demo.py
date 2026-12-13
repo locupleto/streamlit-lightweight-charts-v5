@@ -126,8 +126,8 @@ def main():
         if demo_type == "StockChart Demo":
             module = stockchart_demo
             def build(df, title):
-                # Live bars: markers and the highlighted range stay on fixed
-                # bars of the history instead of moving with each new bar
+                # Live bars: no MACD signal on the forming bar, and the
+                # highlighted range stays on fixed bars of the history
                 return stockchart_demo.build_charts(
                     df, title, theme, chart_style,
                     history_bars=simulated.HISTORY_BARS if live else None)

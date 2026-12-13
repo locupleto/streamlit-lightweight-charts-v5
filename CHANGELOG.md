@@ -43,6 +43,10 @@
   standalone `volume_profile_demo.py`, `ichimoku_demo.py` and
   `wikipedia_attention_demo.py` apps are now modules used by `chart_demo.py`,
   and `test_component.py` is removed
+- StockChart demo: the Buy/Sell markers come from a simple MACD strategy,
+  buying where the MACD line crosses above its signal line and selling
+  where it crosses below, instead of two fixed bars. With live data the
+  forming bar gets no signal until it closes, so markers never move
 - Demo MACD pane: the MACD and signal lines are drawn over the histogram
 - Yield curve demo: the padding grid now starts at 0 months, so maturities
   from 1Y up are spaced in proportion; the curves are labelled
